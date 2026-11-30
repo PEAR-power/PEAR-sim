@@ -16,6 +16,7 @@ loop gain does not depend on.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -144,3 +145,62 @@ def test_refusals(orbit) -> None:
         measure_loop_gain(model, [1000.0, 2000.0], orbit=orbit, inject_at="nope")
     with pytest.raises(LoopGainError, match="at least two"):
         measure_loop_gain(model, [1000.0], orbit=orbit)
+
+
+def test_the_bundle_records_the_sweep_it_was_asked_for(measured, monkeypatch, tmp_path) -> None:
+    """The evidence file never held the requested band; run.json does, and its
+    identity moves with it. The measurement is the module's real one (2-3 kHz,
+    no gain crossover), so the retained status is a fail and stays a fail."""
+
+    from pear_sim.evidence import loop_gain as bundle_writer
+    from pear_sim.evidence.analysis_run import analysis_run_sha256
+
+    asked: list[list[float]] = []
+
+    def fake(model, frequencies, **_kwargs):
+        asked.append(list(frequencies))
+        return measured
+
+    monkeypatch.setattr(bundle_writer, "measure_loop_gain", fake)
+    overrides = {"kp": str(KP), "ki": str(KI)}
+    runs = []
+    for name, grid in (("a", [2000, 3000]), ("b", [2000, 3000]), ("c", [2000, 3500])):
+        artifacts = bundle_writer.run_loop_gain_analysis(
+            EXAMPLE, tmp_path / name, grid, overrides=overrides
+        )
+        runs.append(json.loads((artifacts.output_dir / "run.json").read_text(encoding="utf-8")))
+    run = runs[0]
+    assert asked[0] == [2000.0, 3000.0]
+    assert run["schema"] == "pear-sim/analysis-run/v0.1"
+    assert run["analysis_kind"] == "closed-loop-gain-injection"
+    assert run["analysis_request"] == {
+        "frequencies_hz": [2000.0, 3000.0],
+        "inject_at": None,
+        "amplitude": None,
+        "initial_state": None,
+        "overrides": overrides,
+    }
+    assert run["capabilities"] == [
+        {"id": "analysis.small_signal.loop_gain_injected", "status": "experimental"}
+    ]
+    assert run["overall_status"] == "fail"
+    assert run["files"] == {"evidence": "loop-gain-evidence.json", "loop_gain": "loop_gain.json"}
+    assert run["run_sha256"] == analysis_run_sha256(
+        **{
+            key: run[key]
+            for key in (
+                "model_sha256",
+                "request_sha256",
+                "backend",
+                "pear_sim_version",
+                "analysis_kind",
+                "analysis_request_sha256",
+            )
+        }
+    )
+    # Silent for the same sweep, fires for another band.
+    assert runs[1]["run_sha256"] == run["run_sha256"]
+    assert runs[2]["run_sha256"] != run["run_sha256"]
+    manifest = json.loads((tmp_path / "a" / "artifact-manifest.json").read_text(encoding="utf-8"))
+    assert manifest["subject"]["sha256"] == run["evidence_sha256"]
+    assert "run.json" in {entry["path"] for entry in manifest["artifacts"]}

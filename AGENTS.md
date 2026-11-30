@@ -63,6 +63,7 @@ files keep it.
 - `src/pear_sim/analysis/closed_loop.py`: closed-loop periodic orbit (circuit state + `unit_delay` registers) and Floquet multipliers; experimental.
 - `src/pear_sim/analysis/small_signal.py`: two-topology state-space averaging, control-to-output Bode, declared-compensator loop-gain margins.
 - `src/pear_sim/evidence/stability.py`: retained stability bundles with blocking convergence/CCM/margin gates.
+- `src/pear_sim/evidence/analysis_run.py`: `run.json` (`pear-sim/analysis-run/v0.1`) of the stability and loop-gain bundles: run identity, analysis request, capability status. Not a transient run manifest.
 - `src/pear_sim/evidence/floquet.py`: retained closed-loop Floquet bundles (`analyze floquet`), blocking orbit/assessed/stable gates.
 - `src/pear_sim/analysis/loop_gain.py` and `src/pear_sim/evidence/loop_gain.py`: loop gain measured by injection on the switching model (`analyze loop-gain`); experimental.
 - `src/pear_sim/analysis/losses_thermal.py`: post-processed device losses, Foster junction temperatures, optional self-consistent Tj.
@@ -72,6 +73,7 @@ files keep it.
 - `src/pear_sim/mcp/`: MCP server (stdio), tool definitions, sandboxed workspace and worker.
 - `src/pear_sim/api/cli.py`: stable agent-facing process contract.
 - `schema/model.schema.json`: normative structural schema for `pear-sim/v0.1`.
+- `schema/analysis-run.schema.json`: structural schema for the `run.json` of a retained analysis bundle (`pear-sim/analysis-run/v0.1`).
 - `schema/expectations.schema.json`: structural schema for `pear-sim/expectations/v0.1`.
 - `schema/numerical-profile.schema.json`, `schema/platform-evidence.schema.json`, and
   `schema/cross-platform-evidence.schema.json`: normative canonical-buck numerical and cross-platform evidence structures.

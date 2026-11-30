@@ -36,6 +36,7 @@ from pear_sim.analysis.small_signal import (
     loop_gain,
 )
 from pear_sim.analysis.steady_state import solve_periodic_steady_state
+from pear_sim.evidence.analysis_run import write_analysis_run
 from pear_sim.evidence.benchmark_harness import prepare_destination, root_manifest, write_json
 from pear_sim.run.contracts import model_hashes
 from pear_sim.spec.model import load_model
@@ -297,25 +298,51 @@ def run_stability_analysis(
         overall = "fail"
 
     evidence_path = destination / "stability-evidence.json"
-    write_json(
-        evidence_path,
-        {
-            "schema": EVIDENCE_SCHEMA,
-            "kind": "stability-analysis",
-            "pear_sim_version": __version__,
-            "model": str(Path(model_file)),
-            "model_hashes": model_hashes(model),
-            "request": payload,
-            "gates": gates,
-            "overall_status": overall,
-            "loop_gain_error": loop_error,
-            "claim_boundary": (
-                "shooting steady state on the reference solver plus two-topology "
-                "state-space averaging; margins apply to the declared compensator, "
-                "sensor gain, and sampling model (continuous when not declared) "
-                "only, below switching_frequency/10, for the exact resolved model"
-            ),
-        },
+    evidence = {
+        "schema": EVIDENCE_SCHEMA,
+        "kind": "stability-analysis",
+        "pear_sim_version": __version__,
+        "model": str(Path(model_file)),
+        "model_hashes": model_hashes(model),
+        "request": payload,
+        "gates": gates,
+        "overall_status": overall,
+        "loop_gain_error": loop_error,
+        "claim_boundary": (
+            "shooting steady state on the reference solver plus two-topology "
+            "state-space averaging; margins apply to the declared compensator, "
+            "sensor gain, and sampling model (continuous when not declared) "
+            "only, below switching_frequency/10, for the exact resolved model"
+        ),
+    }
+    write_json(evidence_path, evidence)
+    files = {"evidence": evidence_path.name, "steady_state": steady_path.name}
+    capability_ids = ["analysis.steady_state.shooting"]
+    not_claimed = [
+        "not a transient run: the bundle holds no waveforms and no metrics",
+        "SIMULATED: computed from the model, never measured on hardware",
+    ]
+    if loop_requested:
+        capability_ids.append("analysis.small_signal.loop_gain_declared_compensator")
+        not_claimed += [
+            "not a closed-loop simulation: the compensator is a declared transfer "
+            "function multiplied into an averaged plant, it never drives the switches",
+            "the operating point is the periodic steady state at the model's declared "
+            "duty (open loop); the duty a regulating loop would settle at is not solved",
+            "no statement above switching_frequency/10, where the averaged model "
+            "stops being valid",
+        ]
+    if loop_path is not None:
+        files["loop_gain"] = loop_path.name
+    write_analysis_run(
+        destination,
+        model=model,
+        evidence_path=evidence_path,
+        evidence=evidence,
+        capability_ids=capability_ids,
+        analysis_request=payload,
+        not_claimed=not_claimed,
+        files=files,
     )
     manifest_path = root_manifest(
         destination, evidence_path, subject_kind="stability-analysis"

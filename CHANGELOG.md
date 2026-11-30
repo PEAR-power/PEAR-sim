@@ -7,6 +7,20 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
+### Added
+
+- `pear-sim analyze stability` and `pear-sim analyze loop-gain` (and the MCP tools
+  `loop_gain` and `measure_loop_gain`, which share the writers) add
+  `run.json` (`pear-sim/analysis-run/v0.1`, `schema/analysis-run.schema.json`) to
+  their bundles: a run identity (`run_sha256` over the model hashes, backend, version,
+  analysis kind and the hash of the analysis request), the request itself — for
+  `loop-gain` the sweep, which no file recorded before — and the capability ids with
+  their catalogue status. It shares key names with the transient `run.json` but is a
+  different schema; readers of `pear-sim/run/v0.1` keep refusing these bundles. The
+  existing evidence and result files are byte-identical, the manifest subject is
+  unchanged, and `artifact-manifest.json` lists one more file. No capability changes
+  status. See `docs/stability-analysis.md`.
+
 ## [0.2.0] - 2026-11-24
 
 Adds closed-loop Floquet analysis and loop-gain measurement by injection, capacitor ESR

@@ -28,6 +28,7 @@ from typing import Iterable, Mapping
 
 from pear_sim import __version__
 from pear_sim.analysis.loop_gain import measure_loop_gain
+from pear_sim.evidence.analysis_run import write_analysis_run
 from pear_sim.evidence.benchmark_harness import prepare_destination, root_manifest, write_json
 from pear_sim.run.contracts import model_hashes
 from pear_sim.spec.model import load_model
@@ -59,9 +60,10 @@ def run_loop_gain_analysis(
     overrides: Mapping[str, str] | None = None,
 ) -> LoopGainArtifacts:
     model = load_model(model_file, None if not overrides else dict(overrides))
+    requested_hz = [float(value) for value in frequencies_hz]
     result = measure_loop_gain(
         model,
-        list(frequencies_hz),
+        requested_hz,
         inject_at=inject_at,
         amplitude=amplitude,
         initial_state=None if initial_state is None else dict(initial_state),
@@ -87,29 +89,52 @@ def run_loop_gain_analysis(
     ]
     overall = "pass" if all(gate["status"] == "pass" for gate in gates) else "fail"
     evidence_path = destination / "loop-gain-evidence.json"
-    write_json(
-        evidence_path,
-        {
-            "schema": EVIDENCE_SCHEMA,
-            "kind": "closed-loop-gain-injection",
-            "pear_sim_version": __version__,
-            "model": str(Path(model_file)),
-            "model_hashes": model_hashes(model),
-            "injection_block": result.injection_block,
+    evidence = {
+        "schema": EVIDENCE_SCHEMA,
+        "kind": "closed-loop-gain-injection",
+        "pear_sim_version": __version__,
+        "model": str(Path(model_file)),
+        "model_hashes": model_hashes(model),
+        "injection_block": result.injection_block,
+        "initial_state": None if initial_state is None else dict(initial_state),
+        "overrides": None if not overrides else dict(overrides),
+        "gates": gates,
+        "phase_margin_deg": result.phase_margin_deg,
+        "gain_margin": result.gain_margin,
+        "overall_status": overall,
+        "claim_boundary": (
+            "small-signal loop gain of the computed closed-loop periodic orbit "
+            "of the exact resolved model at the injection point, on the "
+            "reference solver; not large-signal behaviour, not robustness to "
+            "parameter changes; verified against Floquet multipliers, not "
+            "validated against hardware"
+        ),
+    }
+    write_json(evidence_path, evidence)
+    write_analysis_run(
+        destination,
+        model=model,
+        evidence_path=evidence_path,
+        evidence=evidence,
+        capability_ids=["analysis.small_signal.loop_gain_injected"],
+        # The sweep the caller asked for. The evidence file never recorded it,
+        # so a margin could not be bound to the band it was searched in.
+        analysis_request={
+            "frequencies_hz": requested_hz,
+            "inject_at": inject_at,
+            "amplitude": amplitude,
             "initial_state": None if initial_state is None else dict(initial_state),
             "overrides": None if not overrides else dict(overrides),
-            "gates": gates,
-            "phase_margin_deg": result.phase_margin_deg,
-            "gain_margin": result.gain_margin,
-            "overall_status": overall,
-            "claim_boundary": (
-                "small-signal loop gain of the computed closed-loop periodic orbit "
-                "of the exact resolved model at the injection point, on the "
-                "reference solver; not large-signal behaviour, not robustness to "
-                "parameter changes; verified against Floquet multipliers, not "
-                "validated against hardware"
-            ),
         },
+        not_claimed=[
+            "not a transient run: the bundle holds no waveforms and no metrics",
+            "SIMULATED: computed from the model, never measured on hardware",
+            "small-signal only, around one computed closed-loop orbit: no "
+            "large-signal behaviour and no robustness to parameter changes",
+            "the control law is the model's discrete signal layer driving signal_pwm "
+            "(one gate); an analog compensator or a complementary leg is not covered",
+        ],
+        files={"evidence": evidence_path.name, "loop_gain": data_path.name},
     )
     manifest_path = root_manifest(
         destination, evidence_path, subject_kind="closed-loop-gain-injection"
