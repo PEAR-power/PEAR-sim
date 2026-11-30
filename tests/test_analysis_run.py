@@ -25,7 +25,7 @@ from pear_sim.evidence.analysis_run import (
     analysis_run_sha256,
 )
 from pear_sim.evidence.evidence_io import evaluate_run
-from pear_sim.evidence.stability import run_stability_analysis
+from pear_sim.evidence.stability import StabilityRequestError, run_stability_analysis
 
 ROOT = Path(__file__).parents[1]
 BUCK = ROOT / "examples" / "buck.yaml"
@@ -226,3 +226,50 @@ def test_transient_readers_refuse_an_analysis_bundle(bundle: Path, tmp_path: Pat
     # Silent on what it is for: a transient bundle of the same model.
     assert main(["simulate", str(BUCK), "--out", str(tmp_path / "run")]) == 0
     evaluate_run(tmp_path / "run", expectations, tmp_path / "ok")
+
+
+BAD_REQUESTS = [
+    {"output": "v(out)", "points": "200"},
+    {"output": "v(out)", "points": 200.5},
+    {"output": "v(out)", "points": 5},
+    {"output": "v(out)", "sensor_gain": "0.025"},
+    {"output": "v(out)", "sensor_gain": True},
+    {"output": "v(out)", "f_min_hz": 0},
+    {"output": "v(out)", "compensator": {"numerator": []}},
+    {"output": "v(out)", "compensator": {"denominator": ["1"]}},
+    {"output": "v(out)", "margins": {"min_phase_margin_deg": "45"}},
+    {"output": "v(out)", "sampling": {"computation_delay_s": -1e-6}},
+    {"output": ""},
+]
+
+
+@pytest.mark.parametrize("request_document", BAD_REQUESTS)
+def test_a_request_the_published_schema_rejects_never_reaches_a_bundle(
+    request_document: dict, tmp_path: Path
+) -> None:
+    """The analysis coerces "200" to 200 and would pass; the retained request
+    would then make run.json invalid. Loader and schema must agree, and the
+    refusal comes before the output directory exists."""
+
+    schema = Draft202012Validator(_json(ROOT / "schema" / "stability-request.schema.json"))
+    assert not schema.is_valid(request_document)
+    with pytest.raises(StabilityRequestError):
+        run_stability_analysis(BUCK, tmp_path / "out", request=request_document)
+    assert not (tmp_path / "out").exists()
+
+
+def test_requests_the_schema_accepts_still_run(bundle: Path, tmp_path: Path) -> None:
+    schema = Draft202012Validator(_json(ROOT / "schema" / "stability-request.schema.json"))
+    accepted = {
+        "output": "v(out)",
+        "sensor_gain": 1,
+        "points": 10.0,
+        "f_min_hz": 10,
+        "f_max_hz": 1000.0,
+        "compensator": {"numerator": [1], "denominator": [1.0]},
+        "sampling": {"computation_delay_s": 0},
+    }
+    assert schema.is_valid(accepted)
+    out = run_stability_analysis(BUCK, tmp_path / "ok", request=accepted).output_dir
+    _schema().validate(_json(out / "run.json"))
+    assert schema.is_valid(_json(bundle / "run.json")["analysis_request"])

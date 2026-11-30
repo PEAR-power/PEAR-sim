@@ -21,6 +21,15 @@ break the model format; every break carries a migration note).
   unchanged, and `artifact-manifest.json` lists one more file. No capability changes
   status. See `docs/stability-analysis.md`.
 
+### Changed
+
+- `analyze stability` refuses a request whose value types the published
+  `schema/stability-request.schema.json` rejects (for example `"points": "200"`,
+  `"sensor_gain": "0.025"`, `points` outside 10–100000) with
+  `analysis.stability_request_invalid`, before any work and before the output directory
+  is created. Such a request used to be coerced and run, and was then retained verbatim.
+  **Migration:** send numbers as JSON numbers.
+
 ## [0.2.0] - 2026-11-24
 
 Adds closed-loop Floquet analysis and loop-gain measurement by injection, capacitor ESR

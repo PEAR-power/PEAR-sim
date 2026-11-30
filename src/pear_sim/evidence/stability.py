@@ -123,7 +123,73 @@ def _load_request(request: str | Path | Mapping[str, Any] | None) -> dict[str, A
                 "sampling must be an object with only update_frequency_hz / "
                 "computation_delay_s"
             )
+    _check_value_types(payload, compensator, margins, sampling)
     return payload
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _check_value_types(
+    payload: Mapping[str, Any],
+    compensator: Mapping[str, Any],
+    margins: Mapping[str, Any],
+    sampling: Mapping[str, Any] | None,
+) -> None:
+    """Value types of ``schema/stability-request.schema.json``, checked here.
+
+    The analysis coerces (``int(points)``, ``float(gain)``), so ``"200"`` would
+    run — and the request is then retained verbatim in the evidence and in
+    run.json, where it breaks the published schema. Refuse before any work.
+    """
+
+    def need(condition: bool, message: str) -> None:
+        if not condition:
+            raise StabilityRequestError(message)
+
+    if "output" in payload:
+        need(
+            isinstance(payload["output"], str) and bool(payload["output"]),
+            "output must be a non-empty string",
+        )
+    for name in ("numerator", "denominator"):
+        if name in compensator:
+            values = compensator[name]
+            need(
+                isinstance(values, list) and bool(values) and all(map(_is_number, values)),
+                f"compensator.{name} must be a non-empty array of numbers",
+            )
+    if "sensor_gain" in payload:
+        need(_is_number(payload["sensor_gain"]), "sensor_gain must be a number")
+    for name in ("f_min_hz", "f_max_hz"):
+        if name in payload:
+            need(
+                _is_number(payload[name]) and payload[name] > 0,
+                f"{name} must be a positive number",
+            )
+    if "points" in payload:
+        points = payload["points"]
+        need(
+            # JSON Schema counts 200.0 as an integer; so does this.
+            _is_number(points) and float(points).is_integer() and 10 <= points <= 100000,
+            "points must be an integer from 10 to 100000",
+        )
+    for name, value in margins.items():
+        need(_is_number(value), f"margins.{name} must be a number")
+    if sampling is not None:
+        if "update_frequency_hz" in sampling:
+            need(
+                _is_number(sampling["update_frequency_hz"])
+                and sampling["update_frequency_hz"] > 0,
+                "sampling.update_frequency_hz must be a positive number",
+            )
+        if "computation_delay_s" in sampling:
+            need(
+                _is_number(sampling["computation_delay_s"])
+                and sampling["computation_delay_s"] >= 0,
+                "sampling.computation_delay_s must be a non-negative number",
+            )
 
 
 def _gate(gate_id: str, status: str, blocking: bool, detail: str) -> dict[str, Any]:
