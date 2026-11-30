@@ -33,7 +33,10 @@
       "pattern": "^[0-9a-f]{64}$"
     },
     "status": {
-      "enum": ["experimental", "supported"]
+      "enum": [
+        "experimental",
+        "supported"
+      ]
     }
   },
   "properties": {
@@ -47,7 +50,10 @@
       "$ref": "#/$defs/status"
     },
     "analysis_kind": {
-      "enum": ["stability-analysis", "closed-loop-gain-injection"]
+      "enum": [
+        "stability-analysis",
+        "closed-loop-gain-injection"
+      ]
     },
     "capabilities": {
       "type": "array",
@@ -55,7 +61,10 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "status"],
+        "required": [
+          "id",
+          "status"
+        ],
         "properties": {
           "id": {
             "type": "string"
@@ -97,7 +106,10 @@
       "$ref": "#/$defs/sha256"
     },
     "overall_status": {
-      "enum": ["pass", "fail"]
+      "enum": [
+        "pass",
+        "fail"
+      ]
     },
     "claim_boundary": {
       "type": "string",
@@ -116,21 +128,139 @@
     "platform": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["system", "machine", "python", "numpy", "scipy"],
+      "required": [
+        "system",
+        "machine",
+        "python",
+        "numpy",
+        "scipy"
+      ],
       "properties": {
-        "system": {"type": "string"},
-        "machine": {"type": "string"},
-        "python": {"type": "string"},
-        "numpy": {"type": "string"},
-        "scipy": {"type": "string"}
+        "system": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "python": {
+          "type": "string"
+        },
+        "numpy": {
+          "type": "string"
+        },
+        "scipy": {
+          "type": "string"
+        }
       }
     },
     "files": {
       "type": "object",
-      "required": ["evidence"],
+      "required": [
+        "evidence"
+      ],
       "additionalProperties": {
         "type": "string"
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "analysis_kind": {
+            "const": "closed-loop-gain-injection"
+          }
+        },
+        "required": [
+          "analysis_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "analysis_request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "frequencies_hz",
+              "inject_at",
+              "amplitude",
+              "initial_state",
+              "overrides"
+            ],
+            "properties": {
+              "frequencies_hz": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "inject_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "amplitude": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "initial_state": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "overrides": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "files": {
+            "required": [
+              "evidence",
+              "loop_gain"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "analysis_kind": {
+            "const": "stability-analysis"
+          }
+        },
+        "required": [
+          "analysis_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "analysis_request": {
+            "$ref": "stability-request.schema.json"
+          },
+          "files": {
+            "required": [
+              "evidence",
+              "steady_state"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

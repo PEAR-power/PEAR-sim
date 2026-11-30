@@ -109,7 +109,7 @@ it shares with the transient `run.json` have the same names and meaning.
 | `analysis_kind` | `stability-analysis` or `closed-loop-gain-injection` (the evidence file's `kind`) |
 | `analysis_request`, `analysis_request_sha256` | what was asked: the stability request, or the loop-gain sweep (`frequencies_hz`, `inject_at`, `amplitude`, `initial_state`, `overrides`) and its canonical-JSON SHA-256 |
 | `run_sha256` | SHA-256 of the canonical JSON of `model_sha256`, `request_sha256`, `backend`, `pear_sim_version`, `analysis_kind`, `analysis_request_sha256`. Two more fields than the transient identity, so another compensator or another sweep is another run |
-| `capabilities` | `[{id, status}]` read from the capability catalogue at write time; an id the catalogue does not declare as executable aborts the bundle |
+| `capabilities` | `[{id, status}]` read from the capability catalogue at write time; an id the catalogue does not declare as executable aborts the bundle. `analyze loop-gain` lists the injection capability and `analysis.steady_state.closed_loop_floquet`, whose orbit and multipliers every measurement uses |
 | `maturity` | the weakest status in `capabilities` (`experimental` today) |
 | `overall_status`, `claim_boundary` | repeated from the evidence file |
 | `not_claimed` | plain statements of what the result is not: computed, never measured; for the averaged analysis, not a closed-loop simulation and an open-loop operating point |

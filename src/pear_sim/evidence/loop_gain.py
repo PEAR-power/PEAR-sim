@@ -61,12 +61,19 @@ def run_loop_gain_analysis(
 ) -> LoopGainArtifacts:
     model = load_model(model_file, None if not overrides else dict(overrides))
     requested_hz = [float(value) for value in frequencies_hz]
+    # Plain floats once, for the measurement, the evidence file and the request
+    # hash alike: a numpy scalar must not fail the JSON writer after the run.
+    start_state = (
+        None
+        if initial_state is None
+        else {name: float(value) for name, value in initial_state.items()}
+    )
     result = measure_loop_gain(
         model,
         requested_hz,
         inject_at=inject_at,
         amplitude=amplitude,
-        initial_state=None if initial_state is None else dict(initial_state),
+        initial_state=start_state,
     )
     destination = prepare_destination(output_dir)
     data_path = destination / "loop_gain.json"
@@ -96,7 +103,7 @@ def run_loop_gain_analysis(
         "model": str(Path(model_file)),
         "model_hashes": model_hashes(model),
         "injection_block": result.injection_block,
-        "initial_state": None if initial_state is None else dict(initial_state),
+        "initial_state": start_state,
         "overrides": None if not overrides else dict(overrides),
         "gates": gates,
         "phase_margin_deg": result.phase_margin_deg,
@@ -116,14 +123,19 @@ def run_loop_gain_analysis(
         model=model,
         evidence_path=evidence_path,
         evidence=evidence,
-        capability_ids=["analysis.small_signal.loop_gain_injected"],
+        # The measurement starts on the closed-loop orbit and needs its Floquet
+        # verdict and multipliers (settle length), so it relies on both.
+        capability_ids=[
+            "analysis.small_signal.loop_gain_injected",
+            "analysis.steady_state.closed_loop_floquet",
+        ],
         # The sweep the caller asked for. The evidence file never recorded it,
         # so a margin could not be bound to the band it was searched in.
         analysis_request={
             "frequencies_hz": requested_hz,
             "inject_at": inject_at,
-            "amplitude": amplitude,
-            "initial_state": None if initial_state is None else dict(initial_state),
+            "amplitude": None if amplitude is None else float(amplitude),
+            "initial_state": start_state,
             "overrides": None if not overrides else dict(overrides),
         },
         not_claimed=[

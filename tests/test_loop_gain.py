@@ -180,8 +180,10 @@ def test_the_bundle_records_the_sweep_it_was_asked_for(measured, monkeypatch, tm
         "initial_state": None,
         "overrides": overrides,
     }
+    # The orbit and its Floquet verdict are part of every measurement.
     assert run["capabilities"] == [
-        {"id": "analysis.small_signal.loop_gain_injected", "status": "experimental"}
+        {"id": "analysis.small_signal.loop_gain_injected", "status": "experimental"},
+        {"id": "analysis.steady_state.closed_loop_floquet", "status": "experimental"},
     ]
     assert run["overall_status"] == "fail"
     assert run["files"] == {"evidence": "loop-gain-evidence.json", "loop_gain": "loop_gain.json"}
@@ -204,3 +206,21 @@ def test_the_bundle_records_the_sweep_it_was_asked_for(measured, monkeypatch, tm
     manifest = json.loads((tmp_path / "a" / "artifact-manifest.json").read_text(encoding="utf-8"))
     assert manifest["subject"]["sha256"] == run["evidence_sha256"]
     assert "run.json" in {entry["path"] for entry in manifest["artifacts"]}
+
+    # A numpy scalar the measurement accepts must not break the request hash.
+    import numpy as np
+
+    scalar = bundle_writer.run_loop_gain_analysis(
+        EXAMPLE,
+        tmp_path / "scalar",
+        np.array([2000.0, 3000.0], dtype=np.float32),
+        amplitude=np.float32(0.001),
+        initial_state={"il": np.float32(1.5)},
+        overrides=overrides,
+    )
+    request = json.loads((scalar.output_dir / "run.json").read_text(encoding="utf-8"))[
+        "analysis_request"
+    ]
+    assert request["amplitude"] == pytest.approx(0.001, rel=1e-6)
+    assert request["initial_state"] == {"il": 1.5}
+    assert request["frequencies_hz"] == [2000.0, 3000.0]

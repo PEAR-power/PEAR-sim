@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 
 from pear_sim.api.capabilities import get_capability
 from pear_sim.api.cli import main
@@ -55,8 +56,11 @@ def _json(path: Path) -> dict:
 
 def _schema() -> Draft202012Validator:
     schema = _json(ROOT / "schema" / "analysis-run.schema.json")
+    request = _json(ROOT / "schema" / "stability-request.schema.json")
     Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(schema)
+    # The stability request is referenced, not restated; resolve it offline.
+    registry = Registry().with_resource(request["$id"], Resource.from_contents(request))
+    return Draft202012Validator(schema, registry=registry)
 
 
 def _recomputed(run: dict) -> str:
@@ -92,6 +96,26 @@ def test_stability_bundle_carries_a_schema_valid_run_manifest(bundle: Path) -> N
     # Schema fires: an analysis may not carry a status the catalogue cannot give.
     assert not _schema().is_valid({**run, "maturity": "validated"})
     assert not _schema().is_valid({**run, "schema": "pear-sim/run/v0.1"})
+    # A manifest that lost its result reference or carries a request the
+    # stability-request schema does not know is not a valid manifest.
+    assert not _schema().is_valid({**run, "files": {"evidence": "stability-evidence.json"}})
+    assert not _schema().is_valid({**run, "analysis_request": {"sweep": 1}})
+    # An injection manifest must record the sweep and its result file.
+    injection = {
+        **run,
+        "analysis_kind": "closed-loop-gain-injection",
+        "analysis_request": {
+            "frequencies_hz": [100.0, 130.0],
+            "inject_at": None,
+            "amplitude": None,
+            "initial_state": None,
+            "overrides": None,
+        },
+        "files": {"evidence": "loop-gain-evidence.json", "loop_gain": "loop_gain.json"},
+    }
+    assert _schema().is_valid(injection)
+    assert not _schema().is_valid({**injection, "analysis_request": {}})
+    assert not _schema().is_valid({**injection, "files": {"evidence": "loop-gain-evidence.json"}})
 
 
 def test_shared_keys_are_the_transient_manifests_own(bundle: Path, tmp_path: Path) -> None:
