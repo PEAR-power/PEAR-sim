@@ -7,6 +7,22 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+Gives the retained `analyze stability` and `analyze loop-gain` bundles a run identity
+(`run.json`), so a consumer can bind a margin to the request that produced it and read
+its capability status from the bundle.
+
+**Migration from 0.2.0.**
+
+- **Stability requests are type-checked.** `analyze stability` refuses a request whose
+  values the published `schema/stability-request.schema.json` rejects (numbers sent as
+  strings, `points` outside 10–100000) instead of coercing it. Send numbers as JSON
+  numbers.
+- **Analysis bundles list one more file.** `artifact-manifest.json` of a stability or
+  loop-gain bundle now lists `run.json`; the evidence and result files and the manifest
+  subject are unchanged.
+
 ### Added
 
 - `pear-sim analyze stability` and `pear-sim analyze loop-gain` (and the MCP tools
