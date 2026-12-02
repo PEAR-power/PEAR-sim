@@ -36,6 +36,7 @@ from pear_sim.analysis.small_signal import (
     loop_gain,
 )
 from pear_sim.analysis.steady_state import solve_periodic_steady_state
+from pear_sim.evidence.analysis_run import write_analysis_run
 from pear_sim.evidence.benchmark_harness import prepare_destination, root_manifest, write_json
 from pear_sim.run.contracts import model_hashes
 from pear_sim.spec.model import load_model
@@ -122,7 +123,73 @@ def _load_request(request: str | Path | Mapping[str, Any] | None) -> dict[str, A
                 "sampling must be an object with only update_frequency_hz / "
                 "computation_delay_s"
             )
+    _check_value_types(payload, compensator, margins, sampling)
     return payload
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _check_value_types(
+    payload: Mapping[str, Any],
+    compensator: Mapping[str, Any],
+    margins: Mapping[str, Any],
+    sampling: Mapping[str, Any] | None,
+) -> None:
+    """Value types of ``schema/stability-request.schema.json``, checked here.
+
+    The analysis coerces (``int(points)``, ``float(gain)``), so ``"200"`` would
+    run — and the request is then retained verbatim in the evidence and in
+    run.json, where it breaks the published schema. Refuse before any work.
+    """
+
+    def need(condition: bool, message: str) -> None:
+        if not condition:
+            raise StabilityRequestError(message)
+
+    if "output" in payload:
+        need(
+            isinstance(payload["output"], str) and bool(payload["output"]),
+            "output must be a non-empty string",
+        )
+    for name in ("numerator", "denominator"):
+        if name in compensator:
+            values = compensator[name]
+            need(
+                isinstance(values, list) and bool(values) and all(map(_is_number, values)),
+                f"compensator.{name} must be a non-empty array of numbers",
+            )
+    if "sensor_gain" in payload:
+        need(_is_number(payload["sensor_gain"]), "sensor_gain must be a number")
+    for name in ("f_min_hz", "f_max_hz"):
+        if name in payload:
+            need(
+                _is_number(payload[name]) and payload[name] > 0,
+                f"{name} must be a positive number",
+            )
+    if "points" in payload:
+        points = payload["points"]
+        need(
+            # JSON Schema counts 200.0 as an integer; so does this.
+            _is_number(points) and float(points).is_integer() and 10 <= points <= 100000,
+            "points must be an integer from 10 to 100000",
+        )
+    for name, value in margins.items():
+        need(_is_number(value), f"margins.{name} must be a number")
+    if sampling is not None:
+        if "update_frequency_hz" in sampling:
+            need(
+                _is_number(sampling["update_frequency_hz"])
+                and sampling["update_frequency_hz"] > 0,
+                "sampling.update_frequency_hz must be a positive number",
+            )
+        if "computation_delay_s" in sampling:
+            need(
+                _is_number(sampling["computation_delay_s"])
+                and sampling["computation_delay_s"] >= 0,
+                "sampling.computation_delay_s must be a non-negative number",
+            )
 
 
 def _gate(gate_id: str, status: str, blocking: bool, detail: str) -> dict[str, Any]:
@@ -297,25 +364,51 @@ def run_stability_analysis(
         overall = "fail"
 
     evidence_path = destination / "stability-evidence.json"
-    write_json(
-        evidence_path,
-        {
-            "schema": EVIDENCE_SCHEMA,
-            "kind": "stability-analysis",
-            "pear_sim_version": __version__,
-            "model": str(Path(model_file)),
-            "model_hashes": model_hashes(model),
-            "request": payload,
-            "gates": gates,
-            "overall_status": overall,
-            "loop_gain_error": loop_error,
-            "claim_boundary": (
-                "shooting steady state on the reference solver plus two-topology "
-                "state-space averaging; margins apply to the declared compensator, "
-                "sensor gain, and sampling model (continuous when not declared) "
-                "only, below switching_frequency/10, for the exact resolved model"
-            ),
-        },
+    evidence = {
+        "schema": EVIDENCE_SCHEMA,
+        "kind": "stability-analysis",
+        "pear_sim_version": __version__,
+        "model": str(Path(model_file)),
+        "model_hashes": model_hashes(model),
+        "request": payload,
+        "gates": gates,
+        "overall_status": overall,
+        "loop_gain_error": loop_error,
+        "claim_boundary": (
+            "shooting steady state on the reference solver plus two-topology "
+            "state-space averaging; margins apply to the declared compensator, "
+            "sensor gain, and sampling model (continuous when not declared) "
+            "only, below switching_frequency/10, for the exact resolved model"
+        ),
+    }
+    write_json(evidence_path, evidence)
+    files = {"evidence": evidence_path.name, "steady_state": steady_path.name}
+    capability_ids = ["analysis.steady_state.shooting"]
+    not_claimed = [
+        "not a transient run: the bundle holds no waveforms and no metrics",
+        "SIMULATED: computed from the model, never measured on hardware",
+    ]
+    if loop_requested:
+        capability_ids.append("analysis.small_signal.loop_gain_declared_compensator")
+        not_claimed += [
+            "not a closed-loop simulation: the compensator is a declared transfer "
+            "function multiplied into an averaged plant, it never drives the switches",
+            "the operating point is the periodic steady state at the model's declared "
+            "duty (open loop); the duty a regulating loop would settle at is not solved",
+            "no statement above switching_frequency/10, where the averaged model "
+            "stops being valid",
+        ]
+    if loop_path is not None:
+        files["loop_gain"] = loop_path.name
+    write_analysis_run(
+        destination,
+        model=model,
+        evidence_path=evidence_path,
+        evidence=evidence,
+        capability_ids=capability_ids,
+        analysis_request=payload,
+        not_claimed=not_claimed,
+        files=files,
     )
     manifest_path = root_manifest(
         destination, evidence_path, subject_kind="stability-analysis"

@@ -176,6 +176,8 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "sweep covers the validity band and the phase never reaches -180 deg",
             "a loop crossing 0 dB twice (buck LC resonance lifted above 0 dB) reports the "
             "worse crossover's margin (~53 deg), not the first one's (~152 deg)",
+            "the bundle's run.json (pear-sim/analysis-run/v0.1) states this id, its status "
+            "and that the operating point is open loop; a consumer recomputes run_sha256",
         ],
     },
     {
@@ -198,6 +200,8 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "switching mode sequence are refused, not reported."
         ),
         "evidence": [
+            "the bundle's run.json (pear-sim/analysis-run/v0.1) records the requested sweep, "
+            "this id and its status; run_sha256 moves with the sweep",
             "scaling kp and ki by the measured gain margin (2.4508206 at 2452.7533 Hz "
             "on the buck example) puts a Floquet multiplier on the unit circle at "
             "that frequency (bisection: 2.4508203, 2452.7532 Hz); 3 % below stays "

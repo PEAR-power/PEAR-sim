@@ -90,6 +90,36 @@ analysis; the omission is recorded, never silent.
 `stability-evidence.json` (request, gates, overall status, claim boundary),
 `artifact-manifest.json` (SHA-256 of everything).
 
+### `run.json`: the bundle's identity
+
+Both `analyze stability` and `analyze loop-gain` also write `run.json`
+(`pear-sim/analysis-run/v0.1`, `schema/analysis-run.schema.json`), so a consumer
+can register a margin without reading the producing machine's capability
+catalogue. It is **not** a transient run manifest: there are no waveforms and no
+metrics, the schema id is different, and every reader of `pear-sim/run/v0.1`
+(`evaluate`, `report`, `compare`, `review`) keeps refusing the bundle. The keys
+it shares with the transient `run.json` have the same names and meaning.
+
+| Key | Content |
+|---|---|
+| `schema` | `pear-sim/analysis-run/v0.1` |
+| `pear_sim_version`, `backend`, `platform` | as in a transient run; `backend` is always `reference-python` |
+| `model_schema`, `model`, `model_file` | as in a transient run |
+| `source_sha256`, `model_sha256`, `request_sha256` | the model hashes, as in a transient run |
+| `analysis_kind` | `stability-analysis` or `closed-loop-gain-injection` (the evidence file's `kind`) |
+| `analysis_request`, `analysis_request_sha256` | what was asked: the stability request, or the loop-gain sweep (`frequencies_hz`, `inject_at`, `amplitude`, `initial_state`, `overrides`) and its canonical-JSON SHA-256 |
+| `run_sha256` | SHA-256 of the canonical JSON of `model_sha256`, `request_sha256`, `backend`, `pear_sim_version`, `analysis_kind`, `analysis_request_sha256`. Two more fields than the transient identity, so another compensator or another sweep is another run |
+| `capabilities` | `[{id, status}]` read from the capability catalogue at write time; an id the catalogue does not declare as executable aborts the bundle. `analyze loop-gain` lists the injection capability and `analysis.steady_state.closed_loop_floquet`, whose orbit and multipliers every measurement uses |
+| `maturity` | the weakest status in `capabilities` (`experimental` today) |
+| `overall_status`, `claim_boundary` | repeated from the evidence file |
+| `not_claimed` | plain statements of what the result is not: computed, never measured; for the averaged analysis, not a closed-loop simulation and an open-loop operating point |
+| `evidence_sha256` | SHA-256 of the evidence file; equals `subject.sha256` of `artifact-manifest.json`, whose subject is unchanged |
+| `files` | role to file name; `evidence` always, plus `steady_state` / `loop_gain` |
+
+`artifact-manifest.json` lists `run.json` with its hash like every other file.
+The evidence and result files themselves are byte-for-byte what they were
+before `run.json` existed.
+
 ## Python API
 
 ```python
@@ -253,7 +283,8 @@ uv run pear-sim analyze loop-gain examples/buck_closed_loop_floquet.yaml \
 On the example: phase margin 92.41 deg at 115.5 Hz, gain margin 2.4508
 (7.79 dB) at 2452.75 Hz. The bundle holds `loop_gain.json` (every point with
 its fit residual, the crossovers, amplitude, settle length), the evidence
-file with the blocking gate `gain_crossover_in_sweep` and
+file with the blocking gate `gain_crossover_in_sweep`, `run.json` (identity,
+the requested sweep and the capability status; see [Bundle](#bundle)) and
 `artifact-manifest.json`. Agents use the MCP tool `measure_loop_gain`.
 
 How it works:

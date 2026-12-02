@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PEAR-power/pear-sim/main/schema/analysis-run.schema.json",
+  "title": "PEARSim analysis run manifest (run.json of a retained analysis bundle)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "pear_sim_version",
+    "maturity",
+    "analysis_kind",
+    "capabilities",
+    "backend",
+    "model_schema",
+    "model",
+    "model_file",
+    "source_sha256",
+    "model_sha256",
+    "request_sha256",
+    "analysis_request",
+    "analysis_request_sha256",
+    "run_sha256",
+    "overall_status",
+    "claim_boundary",
+    "not_claimed",
+    "evidence_sha256",
+    "platform",
+    "files"
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "status": {
+      "enum": [
+        "experimental",
+        "supported"
+      ]
+    }
+  },
+  "properties": {
+    "schema": {
+      "const": "pear-sim/analysis-run/v0.1"
+    },
+    "pear_sim_version": {
+      "type": "string"
+    },
+    "maturity": {
+      "$ref": "#/$defs/status"
+    },
+    "analysis_kind": {
+      "enum": [
+        "stability-analysis",
+        "closed-loop-gain-injection"
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/status"
+          }
+        }
+      }
+    },
+    "backend": {
+      "const": "reference-python"
+    },
+    "model_schema": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "model_file": {
+      "type": "string"
+    },
+    "source_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "model_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "request_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "analysis_request": {
+      "type": "object"
+    },
+    "analysis_request_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "run_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "overall_status": {
+      "enum": [
+        "pass",
+        "fail"
+      ]
+    },
+    "claim_boundary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "not_claimed": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "system",
+        "machine",
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "properties": {
+        "system": {
+          "type": "string"
+        },
+        "machine": {
+          "type": "string"
+        },
+        "python": {
+          "type": "string"
+        },
+        "numpy": {
+          "type": "string"
+        },
+        "scipy": {
+          "type": "string"
+        }
+      }
+    },
+    "files": {
+      "type": "object",
+      "required": [
+        "evidence"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "analysis_kind": {
+            "const": "closed-loop-gain-injection"
+          }
+        },
+        "required": [
+          "analysis_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "analysis_request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "frequencies_hz",
+              "inject_at",
+              "amplitude",
+              "initial_state",
+              "overrides"
+            ],
+            "properties": {
+              "frequencies_hz": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "inject_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "amplitude": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "initial_state": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "overrides": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "files": {
+            "required": [
+              "evidence",
+              "loop_gain"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "analysis_kind": {
+            "const": "stability-analysis"
+          }
+        },
+        "required": [
+          "analysis_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "analysis_request": {
+            "$ref": "stability-request.schema.json"
+          },
+          "files": {
+            "required": [
+              "evidence",
+              "steady_state"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
