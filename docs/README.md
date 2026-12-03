@@ -23,4 +23,5 @@ Evidence and validation:
 Design-loop layer (experimental):
 
 - [Design specification](design-spec.md), [topology library](topology-library.md),
-  [topology comparison](topology-comparison.md), [component roadmap](component-roadmap.md).
+  [topology comparison](topology-comparison.md), [component roadmap](component-roadmap.md),
+  [device-card compiler](device-card-compiler.md) (datasheet evidence to `device_cards`).

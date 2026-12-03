@@ -982,6 +982,38 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
         ],
     },
     {
+        "id": "electrothermal.device_card_from_evidence",
+        "status": "experimental",
+        "scope": (
+            "pear-sim card build: compile one device_cards entry (conduction v_on(i, Tj), "
+            "switching E(i) at declared test conditions, junction-to-case Foster network) "
+            "from a pear-sim/device-evidence/v0.1 document of datasheet curve points, table "
+            "values and provenance; evaluate declared datasheet checks and grade confidence"
+        ),
+        "statement": (
+            "Does not read PDFs: curve points are declared evidence, and how they were "
+            "obtained (table, vector or raster digitizing, manual reading) is recorded per "
+            "curve. Tables are piecewise-linear resamplings with NO extrapolation; a "
+            "non-monotone curve is repaired only by a running maximum whose count is "
+            "recorded; temperature rows between measured curves exist only as declared "
+            "blends. The Foster network is a fit to the single-pulse Zth curve. A card is "
+            "not a vendor model, and confidence grades evidence origin and check results, "
+            "not measurement uncertainty. Failing checks are reported, never corrected."
+        ),
+        "evidence": [
+            "VERIFICATION, closed forms: linear v_on(i), quadratic E(i) and a known 4-stage "
+            "Foster network are recovered; the compiled card runs in the loss/thermal "
+            "post-processing with zero extrapolated lookups (tests/test_card_compiler.py)",
+            "VALIDATION, partial: Infineon IMW120R045M1 rev 2.6, curves digitized from the "
+            "datasheet figures: RDS(on) checks at 25/100/175 C within 4.3 %, E_on at 175 C "
+            "within 0.3 %, Foster fit within 1.2 % of the Foster table printed in Figure 21; "
+            "E_off fails by +17 % because Figure 16 disagrees with Table 6 "
+            "(validation/device_cards/RESULTS.md)",
+            "NOT validated: diodes, IGBTs, GaN, other vendors; no comparison with measured "
+            "devices",
+        ],
+    },
+    {
         "id": "electrothermal.loss_and_temperature",
         "status": "experimental",
         "scope": (
