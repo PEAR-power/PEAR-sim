@@ -1,0 +1,461 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pear-power.com/schemas/pear-sim/device-evidence/v0.1",
+  "title": "PEARSim device evidence (input of pear-sim card build)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "card_id",
+    "kind",
+    "provenance",
+    "validity",
+    "conduction",
+    "thermal"
+  ],
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "figure": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resistance_k_per_w",
+        "time_constant_s"
+      ],
+      "properties": {
+        "resistance_k_per_w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "time_constant_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema": {
+      "const": "pear-sim/device-evidence/v0.1"
+    },
+    "card_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "switch",
+        "diode"
+      ]
+    },
+    "provenance": {
+      "$ref": "#/$defs/provenance"
+    },
+    "validity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tj_min_c",
+        "tj_max_c",
+        "current_max_a"
+      ],
+      "properties": {
+        "tj_min_c": {
+          "type": "number"
+        },
+        "tj_max_c": {
+          "type": "number"
+        },
+        "current_max_a": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "conduction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "curves"
+      ],
+      "properties": {
+        "current_axis_a": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 64,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "curves": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tj_c",
+              "points_v_a",
+              "origin",
+              "provenance"
+            ],
+            "properties": {
+              "tj_c": {
+                "type": "number"
+              },
+              "points_v_a": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 20000,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "origin": {
+                "enum": [
+                  "table",
+                  "vector_digitized",
+                  "raster_digitized",
+                  "manual_reading"
+                ]
+              },
+              "provenance": {
+                "$ref": "#/$defs/provenance"
+              }
+            }
+          }
+        },
+        "blends": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tj_c",
+              "between_c",
+              "weight",
+              "basis"
+            ],
+            "properties": {
+              "tj_c": {
+                "type": "number"
+              },
+              "between_c": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              },
+              "weight": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
+              },
+              "basis": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "switching": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "test_voltage_v",
+        "test_temperature_c",
+        "curves"
+      ],
+      "properties": {
+        "test_voltage_v": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "test_temperature_c": {
+          "type": "number"
+        },
+        "current_axis_a": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 64,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "anchor_zero_current": {
+          "type": "boolean"
+        },
+        "curves": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "e_on": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "points_a_j",
+                "origin",
+                "provenance"
+              ],
+              "properties": {
+                "points_a_j": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 20000,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "origin": {
+                  "enum": [
+                    "table",
+                    "vector_digitized",
+                    "raster_digitized",
+                    "manual_reading"
+                  ]
+                },
+                "provenance": {
+                  "$ref": "#/$defs/provenance"
+                }
+              }
+            },
+            "e_off": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "points_a_j",
+                "origin",
+                "provenance"
+              ],
+              "properties": {
+                "points_a_j": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 20000,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "origin": {
+                  "enum": [
+                    "table",
+                    "vector_digitized",
+                    "raster_digitized",
+                    "manual_reading"
+                  ]
+                },
+                "provenance": {
+                  "$ref": "#/$defs/provenance"
+                }
+              }
+            },
+            "e_rec": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "points_a_j",
+                "origin",
+                "provenance"
+              ],
+              "properties": {
+                "points_a_j": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 20000,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "origin": {
+                  "enum": [
+                    "table",
+                    "vector_digitized",
+                    "raster_digitized",
+                    "manual_reading"
+                  ]
+                },
+                "provenance": {
+                  "$ref": "#/$defs/provenance"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "thermal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provenance"
+      ],
+      "properties": {
+        "provenance": {
+          "$ref": "#/$defs/provenance"
+        },
+        "stages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "zth_curve": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "points_s_k_per_w",
+            "origin"
+          ],
+          "properties": {
+            "points_s_k_per_w": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 20000,
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "origin": {
+              "enum": [
+                "table",
+                "vector_digitized",
+                "raster_digitized",
+                "manual_reading"
+              ]
+            }
+          }
+        },
+        "foster_stages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/stage"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "zth_curve"
+          ]
+        },
+        {
+          "required": [
+            "foster_stages"
+          ]
+        }
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "quantity",
+          "provenance"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "quantity": {
+            "enum": [
+              "v_on",
+              "e_on",
+              "e_off",
+              "e_rec",
+              "rth_jc",
+              "foster_reference"
+            ]
+          },
+          "tj_c": {
+            "type": "number"
+          },
+          "current_a": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "tolerance": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "foster_stages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/stage"
+            }
+          },
+          "provenance": {
+            "$ref": "#/$defs/provenance"
+          }
+        }
+      }
+    }
+  }
+}

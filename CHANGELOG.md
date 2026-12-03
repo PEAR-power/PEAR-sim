@@ -7,6 +7,19 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
+### Added
+
+- `pear-sim card build EVIDENCE --out DIR` compiles one `device_cards` entry from a
+  `pear-sim/device-evidence/v0.1` document (`schema/device-evidence.schema.json`): datasheet
+  curve points with declared origin and provenance, table values, optional explicit
+  temperature blends. It resamples conduction and switching curves without extrapolation,
+  fits a Foster network to a single-pulse Zth curve, re-validates the card with the model
+  parser, evaluates declared datasheet checks and grades confidence per block. Output:
+  `card.yaml` and `card-build.json` (`pear-sim/device-card-build/v0.1`). New capability
+  `electrothermal.device_card_from_evidence` (experimental); `parse_device_card` is now
+  public in `pear_sim.spec.device_cards`. No existing output changes. See
+  `docs/device-card-compiler.md` and `validation/device_cards/RESULTS.md`.
+
 ## [0.3.0] - 2026-12-02
 
 Gives the retained `analyze stability` and `analyze loop-gain` bundles a run identity

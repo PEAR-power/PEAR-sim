@@ -35,6 +35,7 @@ __all__ = [
     "LossAnalysisSpec",
     "SwitchingTable",
     "TimCard",
+    "parse_device_card",
     "parse_loss_sections",
 ]
 
@@ -433,6 +434,16 @@ def _parse_device_card(card_id: str, raw: Any) -> DeviceCard:
         foster_stages=foster,
         thermal_provenance=thermal_provenance,
     )
+
+
+def parse_device_card(card_id: str, raw: Any) -> DeviceCard:
+    """Validate ONE ``device_cards.<id>`` entry on its own (same rules as a model).
+
+    Used by producers that write cards (``pear-sim card build``) to prove that
+    what they emit is exactly what a model loader accepts.
+    """
+
+    return _parse_device_card(card_id, raw)
 
 
 def _parse_heatsink(card_id: str, raw: Any) -> HeatsinkCard:

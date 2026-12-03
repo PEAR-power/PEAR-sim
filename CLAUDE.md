@@ -38,6 +38,7 @@ src/pear_sim/
   api/         cli (entry point), capabilities (fail-closed catalog)
   mcp/         MCP server (stdio), tool definitions, sandboxed workspace + worker
   design/      typed design specification (hard vs soft requirements)
+  devices/     card_compiler: datasheet evidence -> device_cards entry (no PDF reading)
   topology/    declarative topology library + comparison
   oracle/      second-engine adapter (motulator, machine models); the ngspice
                comparison lives in tests/test_ngspice_oracle.py
