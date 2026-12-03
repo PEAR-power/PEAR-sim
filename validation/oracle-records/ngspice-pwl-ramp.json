@@ -5,13 +5,13 @@
   "grid_points": 1001,
   "notes": "linear-subset differential run; RELATIVE budget 1e-3 of each signal's peak-to-peak covers ngspice solver tolerance plus the linearize resampling term on the shared grid",
   "oracle_product": "ngspice",
-  "oracle_version_declared": "ngspice-42 done",
-  "pear_sim_version": "0.3.0",
+  "oracle_version_declared": "ngspice-46 done",
+  "pear_sim_version": "0.1.1",
   "schema": "pear-sim/oracle-comparison/v0.1",
   "signals": {
     "v(out)": {
-      "max_abs_deviation": 7.098606658750839e-05,
-      "tolerance": 0.0049999999993115985,
+      "max_abs_deviation": 7.098606658662021e-05,
+      "tolerance": 0.004999999999311598,
       "unit": "V"
     }
   },
