@@ -175,10 +175,12 @@ def test_run_writes_core_losses_artifact(example_run):
     manifest = json.loads((example_run / "run.json").read_text())
     assert manifest["files"]["core_losses"] == "core-losses.json"
     artifact = json.loads((example_run / "core-losses.json").read_text())
-    assert artifact["schema"] == "pear-sim/core-losses/v0.1"
+    assert artifact["schema"] == "pear-sim/core-losses/v0.2"
     (record,) = artifact["inductors"]
     assert record["status"] == "estimated"
-    assert record["flags"] == []
+    # The buck inductor carries DC and the example card has no dc_bias curves.
+    assert [flag["code"] for flag in record["flags"]] == ["DC_BIAS_NOT_MODELLED"]
+    assert record["dc_bias"] == {"status": "not_modelled"}
     assert record["flux_density"]["periodic_closure_relative"] < 1e-4
     summary = json.loads((example_run / "summary.json").read_text())
     assert summary["core_losses"]["total_power_w"] == pytest.approx(record["power_w"])
@@ -219,7 +221,7 @@ def test_frequency_outside_ranges_is_flagged(tmp_path):
     write_result(HybridSimulator(model).simulate(), out)
     artifact = json.loads((out / "core-losses.json").read_text())
     codes = [flag["code"] for flag in artifact["inductors"][0]["flags"]]
-    assert codes == ["FREQUENCY_OUTSIDE_RANGES"]
+    assert codes == ["FREQUENCY_OUTSIDE_RANGES", "DC_BIAS_NOT_MODELLED"]
     assert artifact["inductors"][0]["flags"][0]["signed_distance_hz"] == pytest.approx(-50e3)
 
 
@@ -281,9 +283,10 @@ def test_a_waveform_in_a_card_gap_uses_the_nearer_range(tmp_path):
     covered = json.loads((covered_dir / "run" / "core-losses.json").read_text())["inductors"][0]
 
     assert record["steinmetz_range"]["frequency_max_hz"] == pytest.approx(99e3)
-    (flag,) = record["flags"]
+    flag, bias_flag = record["flags"]
     assert flag["code"] == "FREQUENCY_OUTSIDE_RANGES"
     assert flag["signed_distance_hz"] == pytest.approx(1e3, rel=1e-6)
-    assert covered["flags"] == []
+    assert bias_flag["code"] == "DC_BIAS_NOT_MODELLED"
+    assert [item["code"] for item in covered["flags"]] == ["DC_BIAS_NOT_MODELLED"]
     # Same coefficients, same waveform: the same number as the covering card.
     assert record["power_w"] == pytest.approx(covered["power_w"], rel=1e-12)

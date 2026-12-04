@@ -14,11 +14,19 @@ effective volume), so the flux density is a DERIVED, auditable quantity:
 That identity is exact for a linear inductor and nothing else, which is why
 saturating and coupled inductors are refused rather than approximated.
 
+A Steinmetz range may also carry ``dc_bias``: measured curves of the factor by
+which a DC bias field multiplies the zero-bias loss, per temperature, and the
+relative permeability that turns the simulated ``B_dc`` into that field,
+``H_dc = |B_dc| / (mu0 * mu_r)``. The curves are data of the card; the
+conversion is a DECLARED linear approximation (the permeability of a real core
+falls as it is biased), recorded in the artifact and validated by nothing here.
+
 Deliberately NOT here (declared omissions, see docs/model-format.md):
-DC-bias dependence of the loss, relaxation losses during zero-voltage
-intervals (the i2GSE term), minor hysteresis loops, and any feedback of the
-core loss into the circuit solution — the estimate is post-processing on the
-recorded current, exactly like ``loss_analysis``.
+DC-bias dependence of the loss for a range without ``dc_bias`` curves,
+relaxation losses during zero-voltage intervals (the i2GSE term), minor
+hysteresis loops, and any feedback of the core loss into the circuit solution —
+the estimate is post-processing on the recorded current, exactly like
+``loss_analysis``.
 """
 
 from __future__ import annotations
@@ -35,6 +43,8 @@ __all__ = [
     "CoreLossBinding",
     "CoreLossSpec",
     "CoreMaterialCard",
+    "DcBias",
+    "DcBiasCurve",
     "SteinmetzRange",
     "parse_core_loss_section",
 ]
@@ -42,6 +52,38 @@ __all__ = [
 _MAX_RANGES = 16
 _MAX_MATERIALS = 32
 _MAX_BINDINGS = 64
+_MAX_BIAS_CURVES = 8
+_MAX_BIAS_POINTS = 32
+
+
+@dataclass(frozen=True)
+class DcBiasCurve:
+    """Loss factor against DC bias field at one temperature; starts at (0, 1)."""
+
+    temperature_c: float
+    h_dc_a_per_m: tuple[float, ...]
+    loss_factor: tuple[float, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "temperature_c": self.temperature_c,
+            "h_dc_a_per_m": list(self.h_dc_a_per_m),
+            "loss_factor": list(self.loss_factor),
+        }
+
+
+@dataclass(frozen=True)
+class DcBias:
+    """``Pv(H_dc) = Pv(0) * factor(H_dc, T)``, with ``H_dc = |B_dc| / (mu0 * mu_r)``."""
+
+    relative_permeability: float
+    curves: tuple[DcBiasCurve, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "relative_permeability": self.relative_permeability,
+            "curves": [curve.as_dict() for curve in self.curves],
+        }
 
 
 @dataclass(frozen=True)
@@ -61,12 +103,13 @@ class SteinmetzRange:
     ct0: float
     ct1: float
     ct2: float
+    dc_bias: DcBias | None = None
 
     def temperature_factor(self, temperature_c: float) -> float:
         return self.ct0 - self.ct1 * temperature_c + self.ct2 * temperature_c**2
 
-    def as_dict(self) -> dict[str, float]:
-        return {
+    def as_dict(self) -> dict[str, Any]:
+        record: dict[str, Any] = {
             "frequency_min_hz": self.frequency_min_hz,
             "frequency_max_hz": self.frequency_max_hz,
             "k": self.k,
@@ -76,6 +119,11 @@ class SteinmetzRange:
             "ct1": self.ct1,
             "ct2": self.ct2,
         }
+        # Absent, not null, when the card has no curves: a card written before
+        # the curves existed keeps the record it always had.
+        if self.dc_bias is not None:
+            record["dc_bias"] = self.dc_bias.as_dict()
+        return record
 
 
 @dataclass(frozen=True)
@@ -123,12 +171,56 @@ def _positive(value: Any, *, name: str) -> float:
     return number
 
 
+def _number_list(raw: Any, *, name: str) -> tuple[float, ...]:
+    if not isinstance(raw, list) or not 2 <= len(raw) <= _MAX_BIAS_POINTS:
+        raise ModelError(f"{name} must list 2..{_MAX_BIAS_POINTS} numbers")
+    return tuple(_finite_number(item, name=f"{name}[{index}]") for index, item in enumerate(raw))
+
+
+def _parse_dc_bias(raw: Any, *, name: str) -> DcBias:
+    if not isinstance(raw, dict):
+        raise ModelError(f"{name} must be an object")
+    _reject_unknown(raw, {"relative_permeability", "curves"}, name=name)
+    permeability = _positive(raw.get("relative_permeability"), name=f"{name}.relative_permeability")
+    if permeability < 1.0:
+        raise ModelError(f"{name}.relative_permeability must be at least 1")
+    raw_curves = raw.get("curves")
+    if not isinstance(raw_curves, list) or not 1 <= len(raw_curves) <= _MAX_BIAS_CURVES:
+        raise ModelError(f"{name}.curves must list 1..{_MAX_BIAS_CURVES} curves")
+    curves = []
+    for index, item in enumerate(raw_curves):
+        curve_name = f"{name}.curves[{index}]"
+        if not isinstance(item, dict):
+            raise ModelError(f"{curve_name} must be an object")
+        _reject_unknown(item, {"temperature_c", "h_dc_a_per_m", "loss_factor"}, name=curve_name)
+        temperature = _finite_number(item.get("temperature_c"), name=f"{curve_name}.temperature_c")
+        field = _number_list(item.get("h_dc_a_per_m"), name=f"{curve_name}.h_dc_a_per_m")
+        factor = _number_list(item.get("loss_factor"), name=f"{curve_name}.loss_factor")
+        if len(field) != len(factor):
+            raise ModelError(f"{curve_name}: h_dc_a_per_m and loss_factor differ in length")
+        # The factor is RELATIVE to the zero-bias Steinmetz range it sits in, so
+        # the curve has to say so itself: it starts at H = 0 with a factor of 1.
+        if field[0] != 0.0 or factor[0] != 1.0:
+            raise ModelError(f"{curve_name} must start at h_dc_a_per_m 0 with loss_factor 1")
+        if any(later <= earlier for earlier, later in zip(field, field[1:])):
+            raise ModelError(f"{curve_name}.h_dc_a_per_m must increase strictly")
+        if any(value <= 0.0 for value in factor):
+            raise ModelError(f"{curve_name}.loss_factor must be positive")
+        curves.append(DcBiasCurve(temperature, field, factor))
+    if any(b.temperature_c <= a.temperature_c for a, b in zip(curves, curves[1:])):
+        raise ModelError(f"{name}.curves must be ordered by strictly increasing temperature_c")
+    return DcBias(permeability, tuple(curves))
+
+
 def _parse_range(raw: Any, *, name: str) -> SteinmetzRange:
     if not isinstance(raw, dict):
         raise ModelError(f"{name} must be an object")
     _reject_unknown(
         raw,
-        {"frequency_min_hz", "frequency_max_hz", "k", "alpha", "beta", "ct0", "ct1", "ct2"},
+        {
+            "frequency_min_hz", "frequency_max_hz", "k", "alpha", "beta", "ct0", "ct1", "ct2",
+            "dc_bias",
+        },
         name=name,
     )
     for required in ("frequency_min_hz", "frequency_max_hz", "k", "alpha", "beta"):
@@ -154,7 +246,10 @@ def _parse_range(raw: Any, *, name: str) -> SteinmetzRange:
     ct0 = _finite_number(raw.get("ct0", 1.0), name=f"{name}.ct0")
     ct1 = _finite_number(raw.get("ct1", 0.0), name=f"{name}.ct1")
     ct2 = _finite_number(raw.get("ct2", 0.0), name=f"{name}.ct2")
-    return SteinmetzRange(low, high, k, alpha, beta, ct0, ct1, ct2)
+    dc_bias = (
+        _parse_dc_bias(raw["dc_bias"], name=f"{name}.dc_bias") if "dc_bias" in raw else None
+    )
+    return SteinmetzRange(low, high, k, alpha, beta, ct0, ct1, ct2, dc_bias)
 
 
 def _parse_material(material_id: str, raw: Any) -> CoreMaterialCard:

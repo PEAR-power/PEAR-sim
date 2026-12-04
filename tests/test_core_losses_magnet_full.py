@@ -39,7 +39,9 @@ PART 1, zero bias — measured on revision b07e3558 (60 material-temperature gro
   (79, ML95S and N49 at 25 degC, T37 at 90 degC) are asserted as such.
 
 PART 2, DC bias — a CHARACTERIZATION of a declared omission, not a validation.
-The coefficients stay the zero-bias ones; the producer does not model bias.
+The coefficients stay the zero-bias ones and no ``dc_bias`` curves are used: this
+is what a card WITHOUT curves gives (the factor that curves add is validated in
+``tests/test_core_losses_magnet_dc_bias.py``).
 Measured on 403,056 biased triangles and trapezoids of 13 materials (3E6 was
 measured at zero bias only, 3F4 has no fit): the prediction falls below the
 measurement as the bias field grows. Median signed error per material and

@@ -960,10 +960,14 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
         "statement": (
             "One major hysteresis loop per period: an inductor whose flux reverses "
             "more than twice per period is reported not_estimated, never "
-            "approximated. Saturating and coupled inductors are refused. DC-bias "
-            "dependence, relaxation (i2GSE) loss and core self-heating are NOT "
-            "modelled; B_dc is recorded so a reader can see where that omission "
-            "bites. Out-of-range frequency, flux density above the card's envelope "
+            "approximated. Saturating and coupled inductors are refused. DC bias is "
+            "modelled ONLY where the card's Steinmetz range carries dc_bias curves: "
+            "the zero-bias loss times the card's factor at H_dc = |B_dc|/(mu0*mu_r), "
+            "interpolated in field and temperature, never extrapolated (held and "
+            "flagged). The conversion uses the card's one relative permeability and is "
+            "a declared approximation. Without curves the loss is the zero-bias one "
+            "and a core that carries DC is flagged DC_BIAS_NOT_MODELLED. Relaxation "
+            "(i2GSE) loss and core self-heating are NOT modelled. Out-of-range frequency, flux density above the card's envelope "
             "and a non-periodic window surface as flags. A loss number is only as "
             "good as the card: the repository's example card (MAS N87) is not "
             "covered by the validation below."
@@ -997,9 +1001,24 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "zero-bias coefficients UNDER-predict — median signed error -14 % to -64 % "
             "at a bias field of 30 A/m, -23 % to -71 % at 45 A/m, from where no "
             "material-temperature group is inside the gate",
-            "NOT validated: DC bias (measured to under-predict, see above), materials "
-            "outside those named above, flux densities other than 100 mT on XFlux "
-            "Ultra, temperatures outside 25-90 degC, and any published coefficient set",
+            "DC-bias factor, verification: interpolation, held end values and flags, and "
+            "producer output == zero-bias loss x card factor recomputed by hand "
+            "(tests/test_core_losses_dc_bias.py)",
+            "DC-bias factor, NIGHTLY validation (tests/test_core_losses_magnet_dc_bias.py): "
+            "curves fitted on MagNet biased sinusoids predict biased triangles and "
+            "trapezoids of 13 ferrites; 117 of 140 material-temperature-level groups "
+            "inside the 20 % / 60 % gate, from 30 A/m up 72 of 92 against 5 of 92 "
+            "without the factor; OUTSIDE: 3C92, six groups of ML95S, N49 at 90 degC and "
+            "five single groups at the highest measured level. Temperature interpolation "
+            "across 65 K: 47 of 60 inside, worse than no factor for N49 at 15-30 A/m",
+            "NOT validated: the conversion of B_dc to a bias field with one relative "
+            "permeability (the measurements give H_dc of an ungapped toroid), bias "
+            "fields above those measured (30-75 A/m by material), a bias factor placed "
+            "on zero-bias coefficients from another source, loss WITHOUT dc_bias curves "
+            "in a core that carries DC (measured to under-predict, see above), "
+            "materials outside those named above, flux densities other than 100 mT on "
+            "XFlux Ultra, temperatures outside 25-90 degC, and any published "
+            "coefficient set",
         ],
     },
     {

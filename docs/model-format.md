@@ -1451,7 +1451,11 @@ core_losses:
         notes: "..."                     # optional
       steinmetz_ranges:                  # 1..16, ordered, non-overlapping
         - {frequency_min_hz: 25000, frequency_max_hz: 150000,
-           k: 3.03, alpha: 1.52, beta: 2.89, ct0: 1.49, ct1: 0.0225, ct2: 0.00011}
+           k: 3.03, alpha: 1.52, beta: 2.89, ct0: 1.49, ct1: 0.0225, ct2: 0.00011,
+           dc_bias: {                    # optional, per range
+             relative_permeability: 2200,
+             curves: [                   # 1..8, by increasing temperature
+               {temperature_c: 25, h_dc_a_per_m: [0, 14.81, 29.97], loss_factor: [1.0, 1.301, 1.949]}]}}
   inductors:
     l1: {material: n87, turns: 12, effective_area_m2: 7.6e-5, effective_volume_m3: 5.47e-6}
 ```
@@ -1476,16 +1480,42 @@ Equations and conventions:
   an exact tie) and flagged `FREQUENCY_OUTSIDE_RANGES`; `signed_distance_hz` is
   `1/period` minus that edge of the range that was used.
 
-The `core-losses.json` artifact holds, per inductor: `status` (`estimated` or
+- DC bias, where the selected range carries `dc_bias`: the loss above is multiplied by
+  the card's `loss_factor` at `H_dc = |B_dc| / (μ0·μr)`, with `B_dc` the mean of the
+  extreme flux densities of the period and `μr` the card's `relative_permeability`.
+  Each curve gives the factor against the DC field at one temperature; it starts at
+  `(0, 1)`, its fields increase strictly (2..32 points) and its factors are positive.
+  The factor is interpolated linearly along the field and linearly between the two
+  curves that bracket `evaluation_temperature_c`. Nothing is extrapolated: beyond the
+  last point of a curve the last factor is held and flagged `DC_BIAS_FIELD_BEYOND_CURVE`
+  (in the ferrites measured the factor rises with the field, so a held value is an
+  under-estimate there); with the temperature outside the curves, or with a single curve
+  at another temperature, the nearest curve is used alone and flagged
+  `DC_BIAS_TEMPERATURE_OUTSIDE_CURVES`. The factor is RELATIVE to the zero-bias
+  coefficients of the range it sits in, so it belongs to them: take both from the same
+  characterization where you can.
+- The field is a declared conversion, not a solved quantity. `B = μ0·μr·H` with one `μr`
+  ignores that the permeability of a ferrite changes with temperature and falls as the
+  core is biased; in a gapped core it is the field in the MATERIAL that the curves refer
+  to, which this formula gives for a uniform flux density. The artifact records the
+  `μr` and the field used so the step can be checked.
+- A range without `dc_bias` gives the zero-bias loss. If the core carries DC (|B_dc|
+  above 1 % of the AC amplitude) the inductor is flagged `DC_BIAS_NOT_MODELLED`.
+
+The `core-losses.json` artifact (`pear-sim/core-losses/v0.2`) holds, per inductor: `status` (`estimated` or
 `not_estimated` with a `reason`), the material card and geometry used, the flux
 density facts (`delta_b_t`, `b_ac_peak_t`, `b_dc_t`, `b_abs_max_t`,
 `periodic_closure_relative`), the selected range, `ki`, `temperature_factor`,
-`volumetric_loss_w_per_m3`, `power_w` and `flags`
+`dc_bias` (`status` `applied` with `relative_permeability`, `h_dc_a_per_m`,
+`loss_factor`, `curve_temperatures_c` and `volumetric_loss_zero_bias_w_per_m3`, or
+`not_modelled`), `volumetric_loss_w_per_m3`, `power_w` and `flags`
 (`FREQUENCY_OUTSIDE_RANGES`, `FLUX_DENSITY_ABOVE_VALIDITY`, `WINDOW_NOT_PERIODIC` when
-B at the end of the window differs from its start by more than 1e-3 of the swing).
+B at the end of the window differs from its start by more than 1e-3 of the swing, and
+the three `DC_BIAS_*` codes above).
 `total_power_w` is `null` unless every inductor was estimated.
 
-Declared omissions: DC-bias dependence (B_dc is recorded, not used), relaxation loss
+Declared omissions: DC-bias dependence for a range without `dc_bias` curves, the change
+of permeability with bias and temperature in the field conversion, relaxation loss
 in zero-voltage intervals (the i²GSE term), minor hysteresis loops (an inductor whose
 flux reverses direction more than twice per period is `not_estimated`, never
 approximated), feedback into the circuit, and core self-heating.
@@ -1517,9 +1547,25 @@ on the 95th percentile); 8 could not be fitted and are not-run (3F4 entirely, 79
 25 °C, ML95S at 90 °C). The same run measures the omission of DC bias: with zero-bias
 coefficients the estimate is LOW by a median of 14–64 % at a bias field of 30 A/m and
 by 23–71 % at 45 A/m, from where no group is inside the gate. For an inductor that
-carries DC — the choke of a DC-DC converter — read the reported loss as a lower bound of
-unknown slack, and look at the recorded `B_dc`.
-Example: `examples/buck_core_losses_n87.yaml`.
+carries DC — the choke of a DC-DC converter — a loss computed WITHOUT `dc_bias` curves is
+a lower bound of unknown slack (flag `DC_BIAS_NOT_MODELLED`).
+The `dc_bias` factor has its own nightly validation
+(`tests/test_core_losses_magnet_dc_bias.py`, same table): curves fitted on the BIASED
+SINUSOIDS of each material, temperature and frequency band predict the biased triangles
+and trapezoids, 382,885 points of 13 ferrites in 140 groups of material, temperature and
+bias level. 117 groups are inside the 20 % / 60 % gate; from 30 A/m up 72 of 92, against
+5 of 92 without the factor. Outside the gate, and asserted: 3C92 (which already fails at
+zero bias), six groups of ML95S, N49 at 90 °C, and five single groups of 3C95, 78, N27
+and N87 at their highest bias level. Interpolating between curves 65 K apart (25 and
+90 °C for data at 50 and 70 °C) is weaker — 47 of 60 groups inside, and for N49 worse
+than no factor at 15 and 30 A/m — so carry curves near the temperature you evaluate at.
+NOT validated by any of this: the conversion of `B_dc` into a field with one `μr` (the
+measurements give the field of an ungapped toroid, not `B_dc`), fields above those
+measured (30–75 A/m depending on the material), and a factor placed on zero-bias
+coefficients from another source, which is what `examples/buck_core_losses_n87_dc_bias.yaml`
+does and says.
+Examples: `examples/buck_core_losses_n87.yaml`, and with bias curves
+`examples/buck_core_losses_n87_dc_bias.yaml`.
 
 ## 7c. Switching transitions (section `switching_transitions`)
 

@@ -8,6 +8,15 @@ This product includes a subset of the Princeton MagNet measured core-loss data
 https://github.com/PrincetonUniversity/magnet, licensed under the MIT License,
 Copyright (c) 2021 Minjie Chen.
 
+The DC-bias loss-factor curves in examples/buck_core_losses_n87_dc_bias.yaml are
+derived from the Princeton MagNet steady-state release
+(https://huggingface.co/datasets/minjiechen/MagNet, revision
+b07e355860adaa8ed7ac91c39a5179817836e9e9), licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/); cite H. Li et al., "How MagNet:
+Machine Learning Framework for Modeling Power Magnetic Material Characteristics",
+IEEE Trans. Power Electron., 2023, doi:10.1109/TPEL.2023.3309232. Changes: medians
+of measured loss over a zero-bias Steinmetz fit per bias level, rounded.
+
 This product includes measured magnetic-loss data
 (tests/data/zenodo_21626116_triangular_loss.csv) from S. Dobak, F. Onderko,
 J. Fuzer and P. Kollar, "Data Sets of Magnetic Loss Measurements on Soft Magnetic

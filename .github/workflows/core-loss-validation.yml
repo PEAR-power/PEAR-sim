@@ -1,7 +1,8 @@
 name: core-loss-validation
 
 # Nightly comparison of the iGSE core-loss producer with the whole Princeton
-# MagNet steady-state table (15 ferrites, four temperatures, DC bias). It is
+# MagNet steady-state table (15 ferrites, four temperatures, DC bias and the
+# DC-bias loss factor). It is
 # validation against measurement that is too large to vendor: the table is
 # acquired here, at a pinned revision and SHA-256, by an explicit step — tests
 # never fetch. A failing night is a failed scheduled run, not a blocked pull
@@ -43,9 +44,11 @@ jobs:
       - name: Acquire the pinned MagNet table (SHA-256 verified)
         run: uv run --with pyarrow python scripts/fetch_magnet_validation_data.py
       - name: Compare iGSE with the measurements
-        run: uv run pytest tests/test_core_losses_magnet_full.py -q -rs
+        run: uv run pytest tests/test_core_losses_magnet_full.py tests/test_core_losses_magnet_dc_bias.py -q -rs
       - name: A skipped comparison is not-run, never a pass
-        run: test -s "$PEAR_SIM_VALIDATION_ARTIFACTS/magnet_igse_validation_summary.json"
+        run: |
+          test -s "$PEAR_SIM_VALIDATION_ARTIFACTS/magnet_igse_validation_summary.json"
+          test -s "$PEAR_SIM_VALIDATION_ARTIFACTS/magnet_dc_bias_validation_summary.json"
       - name: Upload the per-group error summary
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -53,6 +56,7 @@ jobs:
           name: magnet-igse-validation-summary
           path: |
             validation-artifacts/magnet_igse_validation_summary.json
+            validation-artifacts/magnet_dc_bias_validation_summary.json
             validation-artifacts/magnet_steady_state_scalar.json
           if-no-files-found: warn
           retention-days: 30

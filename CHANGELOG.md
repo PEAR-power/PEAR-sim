@@ -9,6 +9,20 @@ break the model format; every break carries a migration note).
 
 ### Added
 
+- DC bias in the core-loss estimate: a Steinmetz range of a material card may carry
+  `dc_bias` — the relative permeability that converts the simulated `B_dc` into a field,
+  `H_dc = |B_dc|/(μ0·μr)`, and 1..8 curves of the loss factor against that field, one per
+  temperature. The zero-bias iGSE loss is multiplied by the factor, interpolated in field
+  and temperature and never extrapolated (`DC_BIAS_FIELD_BEYOND_CURVE`,
+  `DC_BIAS_TEMPERATURE_OUTSIDE_CURVES`). Schema, loader, `docs/model-format.md` §7b,
+  example `examples/buck_core_losses_n87_dc_bias.yaml` (curves fitted on Princeton MagNet
+  N87 data, CC BY 4.0, credited in `NOTICE`), pull-request tests
+  `tests/test_core_losses_dc_bias.py`, and a nightly validation
+  `tests/test_core_losses_magnet_dc_bias.py`: curves fitted on biased sinusoids predict
+  biased triangles and trapezoids of 13 ferrites, 117 of 140 groups inside the 20 % / 60 %
+  gate (from 30 A/m up: 72 of 92, against 5 of 92 without the factor). The field
+  conversion itself is a declared approximation and is not validated.
+
 - Second, independent validation of the iGSE core-loss estimate against measurement
   (`tests/test_core_losses_triangular_zenodo.py`): TDK N30 ferrite and Magnetics XFlux
   Ultra composite under triangles of duty 0.1–0.5 (Dobak et al.,
@@ -26,6 +40,16 @@ break the model format; every break carries a migration note).
   median under-prediction of 14–64 % at 30 A/m, growing with the field. Both findings
   are asserted by the tests and stated in the capability entry and in
   `docs/model-format.md` §7b; no claim is widened.
+
+### Changed
+
+- `core-losses.json` is now `pear-sim/core-losses/v0.2`: every estimated inductor
+  carries a `dc_bias` object (`applied` with the field and factor used, or
+  `not_modelled`). **Behaviour change:** a card without `dc_bias` curves gives the same
+  loss as before, but an inductor whose core carries DC (|B_dc| above 1 % of the AC
+  amplitude) now gets the flag `DC_BIAS_NOT_MODELLED`, which also appears in the run's
+  core-loss warnings. Migration: none for the model file; a consumer that requires an
+  empty `flags` list must accept this code, or add `dc_bias` curves to the card.
 
 ## [0.3.0] - 2026-12-02
 

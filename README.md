@@ -223,7 +223,8 @@ against measured core loss (Princeton MagNet, TDK N87, `tests/test_core_losses_m
 an independent data set on TDK N30 and Magnetics XFlux Ultra,
 `tests/test_core_losses_triangular_zenodo.py`; a nightly run on the whole MagNet table,
 `tests/test_core_losses_magnet_full.py`, also records where it fails: three ferrite
-groups at zero bias, and every material under DC bias, where the estimate is low);
+groups at zero bias, and every material under DC bias unless the card carries `dc_bias`
+curves, whose own nightly validation is `tests/test_core_losses_magnet_dc_bias.py`);
 every other claim is verification. Where a capability has no
 independent comparison at all, its capability entry says so.
 

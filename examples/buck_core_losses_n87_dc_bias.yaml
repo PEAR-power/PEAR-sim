@@ -1,0 +1,125 @@
+schema: pear-sim/v0.1
+name: buck_core_losses_n87_dc_bias
+
+# Buck 48 V -> 24 V, 100 kHz, 4 A: the core-loss estimate of
+# buck_core_losses_n87.yaml with the DC bias of the inductor taken into account
+# (core_losses...steinmetz_ranges[].dc_bias).
+#
+# Core geometry is ILLUSTRATIVE, not a catalogue part: Ae = 250 mm^2,
+# Ve = 25 cm^3, 12 turns.
+#   B = L*i/(N*Ae): ripple 2.55 A -> dB_pp ~ 0.040 T; mean 4 A -> B_dc ~ 0.063 T
+#   H_dc = B_dc/(mu0*mu_r) ~ 23 A/m with mu_r = 2200, inside the curves below.
+#
+# Where the numbers come from, and what that means:
+# * Steinmetz ranges: MAS material database, as in buck_core_losses_n87.yaml
+#   (see the caution there).
+# * dc_bias curves: fitted on the BIASED SINUSOIDS of TDK N87 in the Princeton
+#   MagNet steady-state release (huggingface.co/datasets/minjiechen/MagNet,
+#   revision b07e3558, CC BY 4.0, see NOTICE) by
+#   tests/test_core_losses_magnet_dc_bias.py; factors rounded to 3 decimals,
+#   fields to 0.01 A/m. Each factor is measured loss over the zero-bias
+#   Steinmetz fit of the SAME data, so putting it on the MAS coefficients
+#   assumes the relative effect of bias carries over to another zero-bias fit.
+#   That is an assumption of this example, not a validated statement.
+# * relative_permeability 2200: the nominal initial permeability of N87 at
+#   25 degC from the TDK material data sheet (tolerance +/-25 %). It rises with
+#   temperature and falls with bias; the card has one number, so a run at
+#   another temperature needs its own. The estimate is evaluated at 25 degC.
+# * The curves stop at 30 A/m below 150 kHz and 60 A/m above: MagNet measured
+#   N87 no further. A choke biased harder is flagged DC_BIAS_FIELD_BEYOND_CURVE.
+
+parameters:
+  vin: 48 V
+  fsw: 100 kHz
+  period: 10 us
+  duty: 50 %
+  load: 6 ohm
+  l: 47 uH
+  c: 100 uF
+
+circuit:
+  ground: gnd
+  components:
+    - {id: vin, type: voltage_source, p: in, n: gnd, value: "${vin}"}
+    - {id: q1, type: ideal_switch, p: in, n: sw, control: pwm, initial: on}
+    - {id: d1, type: diode, p: gnd, n: sw, initial: off}
+    # Warm start at the ideal steady-state valley current and output voltage.
+    - {id: l1, type: inductor, p: sw, n: out, value: "${l}", initial_current: 2.7234 A}
+    - {id: c1, type: capacitor, p: out, n: gnd, value: "${c}", initial_voltage: 24 V}
+    - {id: load, type: resistor, p: out, n: gnd, value: "${load}"}
+
+controls:
+  pwm:
+    type: pwm
+    frequency: "${fsw}"
+    duty: "${duty}"
+    phase: 0 s
+
+analysis:
+  transient:
+    start: 0 s
+    stop: 400 us
+    output_step: 50 ns
+    solver: dopri5
+    rtol: 1.0e-8
+    atol: 1.0e-10
+
+outputs:
+  - v(out)
+  - i(l1)
+
+core_losses:
+  evaluation_temperature_c: 25
+  period: "${period}"
+  materials:
+    n87:
+      provenance:
+        source: >-
+          Steinmetz ranges: MAS record 'N87' (TDK), PSMA/MAS commit 3b88349,
+          as in buck_core_losses_n87.yaml. dc_bias curves: Princeton MagNet
+          steady-state release, revision b07e3558 (CC BY 4.0), N87 biased
+          sinusoids; see the header of this file.
+      validity:
+        temperature_min_c: 25
+        temperature_max_c: 90
+        flux_density_peak_max_t: 0.39
+        notes: >-
+          0.39 T is the MAS saturation flux density of N87 at 100 degC; the
+          Steinmetz fit itself states no flux-density span.
+      steinmetz_ranges:
+        - frequency_min_hz: 25000
+          frequency_max_hz: 150000
+          k: 3.033588306643161
+          alpha: 1.5224303492213431
+          beta: 2.887871015513804
+          ct0: 1.4927840709486713
+          ct1: 0.022452893513793756
+          ct2: 0.000109661227033876
+          dc_bias:
+            relative_permeability: 2200
+            curves:
+            - {temperature_c: 25, h_dc_a_per_m: [0, 14.81, 29.97], loss_factor: [1.0, 1.301, 1.949]}
+            - {temperature_c: 50, h_dc_a_per_m: [0, 14.81, 29.96], loss_factor: [1.0, 1.315, 2.096]}
+            - {temperature_c: 70, h_dc_a_per_m: [0, 14.94, 30.16], loss_factor: [1.0, 1.281, 2.112]}
+            - {temperature_c: 90, h_dc_a_per_m: [0, 15.09, 30.46], loss_factor: [1.0, 1.218, 1.923]}
+        - frequency_min_hz: 150000
+          frequency_max_hz: 1000000
+          k: 0.0001190999921020533
+          alpha: 2.187913366666177
+          beta: 2.335358947447829
+          ct0: 1.2504668180113665
+          ct1: 0.011870520511274928
+          ct2: 7.407391163281085e-05
+          dc_bias:
+            relative_permeability: 2200
+            curves:
+            - {temperature_c: 25, h_dc_a_per_m: [0, 14.85, 29.96, 44.77, 60.07], loss_factor: [1.0, 1.226, 1.852, 2.703, 2.873]}
+            - {temperature_c: 50, h_dc_a_per_m: [0, 14.85, 29.96, 44.67, 59.96], loss_factor: [1.0, 1.194, 1.757, 2.428, 2.613]}
+            - {temperature_c: 70, h_dc_a_per_m: [0, 15.05, 30.14, 45.17, 60.66], loss_factor: [1.0, 1.125, 1.511, 1.924, 2.041]}
+            - {temperature_c: 90, h_dc_a_per_m: [0, 15.19, 30.48, 45.47, 61.09], loss_factor: [1.0, 1.075, 1.302, 1.466, 1.507]}
+  inductors:
+    l1:
+      material: n87
+      turns: 12
+      effective_area_m2: 2.5e-4
+      effective_volume_m3: 2.5e-5

@@ -20,6 +20,18 @@ The integral is evaluated on the recorded samples as a piecewise-linear B(t),
 which is exact when every waveform corner is a sample and otherwise carries a
 grid error that the artifact makes visible through ``samples_per_period``.
 
+DC bias. Where the selected Steinmetz range of the card carries ``dc_bias``
+curves, the zero-bias loss is multiplied by the card's factor at
+``H_dc = |B_dc| / (mu0 * mu_r)``, interpolated linearly in the field and
+between the two curves that bracket the evaluation temperature. The factor is
+data of the card (the idea of the Steinmetz Premagnetization Graph — J.
+Muehlethaler, J. Biela, J. W. Kolar, A. Ecklebe, "Core losses under the DC
+bias condition based on Steinmetz parameters", IEEE Trans. Power Electron.,
+2012 — reduced to one factor per field); the field is a declared linear
+conversion. Beyond a curve's last point, or outside the curves' temperatures,
+the nearest value is used and FLAGGED. Without curves the loss is the
+zero-bias one and a core that carries DC is flagged ``DC_BIAS_NOT_MODELLED``.
+
 Scope (fail closed, per inductor): one MAJOR loop per period. A period with
 more than one rise and one fall holds minor loops, which iGSE as written does
 not split; that inductor is reported ``not_estimated`` with the reason instead
@@ -34,17 +46,28 @@ from typing import Any
 import numpy as np
 
 from pear_sim.errors import ModelError
-from pear_sim.spec.core_loss_cards import CoreLossBinding, CoreMaterialCard, SteinmetzRange
+from pear_sim.spec.core_loss_cards import (
+    CoreLossBinding,
+    CoreMaterialCard,
+    DcBias,
+    DcBiasCurve,
+    SteinmetzRange,
+)
 
 __all__ = [
     "CORE_LOSSES_SCHEMA",
     "CoreLossError",
     "build_core_losses_observation",
+    "dc_bias_loss_factor",
     "igse_ki",
     "igse_volumetric_loss",
 ]
 
-CORE_LOSSES_SCHEMA = "pear-sim/core-losses/v0.1"
+CORE_LOSSES_SCHEMA = "pear-sim/core-losses/v0.2"
+VACUUM_PERMEABILITY_H_PER_M = 4.0e-7 * math.pi
+# A core whose mean flux density exceeds this fraction of its AC amplitude
+# carries DC: without bias curves its loss is the zero-bias one, and says so.
+_DC_BIAS_PRESENT_FRACTION = 0.01
 # Below this many samples per period the |dB/dt|^alpha integral is dominated by
 # where the grid happens to fall relative to the waveform corners.
 MIN_SAMPLES_PER_PERIOD = 64
@@ -56,7 +79,9 @@ PERIODIC_CLOSURE_TOLERANCE = 1e-3
 _FLAT_FRACTION = 1e-9
 
 DECLARED_OMISSIONS = (
-    "DC-bias dependence of the loss (B_dc is recorded, not used)",
+    "DC-bias dependence of the loss where the selected Steinmetz range has no dc_bias "
+    "curves (flagged DC_BIAS_NOT_MODELLED when the core carries DC)",
+    "fall of permeability with bias: H_dc = |B_dc|/(mu0*mu_r) uses the card's one mu_r",
     "relaxation loss during zero-voltage intervals (i2GSE term)",
     "minor hysteresis loops (refused, not approximated)",
     "feedback of core loss into the circuit solution (post-processing only)",
@@ -132,6 +157,61 @@ def igse_volumetric_loss(
     slope_term = float(np.sum(np.abs(np.diff(flux) / steps) ** alpha * steps))
     loss = igse_ki(k, alpha, beta) * swing ** (beta - alpha) * slope_term / period
     return {"volumetric_loss_w_per_m3": loss, "delta_b_t": swing, "direction_changes": changes}
+
+
+def _curve_factor(curve: DcBiasCurve, h_dc_a_per_m: float) -> tuple[float, bool]:
+    """Factor of one curve at a field, and whether the field lies beyond its last point."""
+
+    beyond = h_dc_a_per_m > curve.h_dc_a_per_m[-1]
+    return float(np.interp(h_dc_a_per_m, curve.h_dc_a_per_m, curve.loss_factor)), beyond
+
+
+def dc_bias_loss_factor(
+    dc_bias: DcBias, h_dc_a_per_m: float, temperature_c: float
+) -> dict[str, Any]:
+    """Factor on the zero-bias loss at a DC bias field and temperature.
+
+    Linear in the field along a curve and linear in temperature between the two
+    curves that bracket ``temperature_c``. Nothing is extrapolated: beyond a
+    curve's last field the last factor is held (``field_beyond_curve``), and
+    outside the curves' temperatures the nearest curve is used alone
+    (``temperature_outside_curves``). Both are reported, never silent — the
+    factor rises with the field in every material this was measured on, so a
+    held value is, there, an under-estimate.
+    """
+
+    if not (math.isfinite(h_dc_a_per_m) and h_dc_a_per_m >= 0.0):
+        raise CoreLossError("the DC bias field must be finite and non-negative")
+    curves = dc_bias.curves
+    outside = not curves[0].temperature_c <= temperature_c <= curves[-1].temperature_c
+    if outside or len(curves) == 1:
+        nearest = min(curves, key=lambda curve: abs(curve.temperature_c - temperature_c))
+        factor, beyond = _curve_factor(nearest, h_dc_a_per_m)
+        used = [nearest.temperature_c]
+        outside = outside or nearest.temperature_c != temperature_c
+    else:
+        upper_index = next(
+            index for index, curve in enumerate(curves) if curve.temperature_c >= temperature_c
+        )
+        if curves[upper_index].temperature_c == temperature_c:
+            factor, beyond = _curve_factor(curves[upper_index], h_dc_a_per_m)
+            used = [curves[upper_index].temperature_c]
+        else:
+            lower, upper = curves[upper_index - 1], curves[upper_index]
+            low_factor, low_beyond = _curve_factor(lower, h_dc_a_per_m)
+            high_factor, high_beyond = _curve_factor(upper, h_dc_a_per_m)
+            weight = (temperature_c - lower.temperature_c) / (
+                upper.temperature_c - lower.temperature_c
+            )
+            factor = low_factor + weight * (high_factor - low_factor)
+            beyond = low_beyond or high_beyond
+            used = [lower.temperature_c, upper.temperature_c]
+    return {
+        "loss_factor": factor,
+        "curve_temperatures_c": used,
+        "field_beyond_curve": beyond,
+        "temperature_outside_curves": outside,
+    }
 
 
 def _select_range(card: CoreMaterialCard, frequency_hz: float) -> tuple[SteinmetzRange, float]:
@@ -241,12 +321,63 @@ def _estimate_inductor(
         record.update(status="not_estimated", reason=str(error), flags=flags)
         return record
     factor = selected.temperature_factor(temperature_c)
-    volumetric = igse["volumetric_loss_w_per_m3"] * factor
+    zero_bias = igse["volumetric_loss_w_per_m3"] * factor
+    b_dc = abs(record["flux_density"]["b_dc_t"])
+    if selected.dc_bias is None:
+        dc_bias: dict[str, Any] = {"status": "not_modelled"}
+        volumetric = zero_bias
+        if b_dc > _DC_BIAS_PRESENT_FRACTION * swing / 2.0:
+            flags.append(
+                {
+                    "code": "DC_BIAS_NOT_MODELLED",
+                    "b_dc_t": record["flux_density"]["b_dc_t"],
+                    "message": (
+                        "the core carries DC and the selected Steinmetz range has no "
+                        "dc_bias curves: the loss is the zero-bias one, which measured "
+                        "ferrites exceed under bias"
+                    ),
+                }
+            )
+    else:
+        h_dc = b_dc / (VACUUM_PERMEABILITY_H_PER_M * selected.dc_bias.relative_permeability)
+        bias = dc_bias_loss_factor(selected.dc_bias, h_dc, temperature_c)
+        volumetric = zero_bias * bias["loss_factor"]
+        dc_bias = {
+            "status": "applied",
+            "relative_permeability": selected.dc_bias.relative_permeability,
+            "h_dc_a_per_m": h_dc,
+            "loss_factor": bias["loss_factor"],
+            "curve_temperatures_c": bias["curve_temperatures_c"],
+            "volumetric_loss_zero_bias_w_per_m3": zero_bias,
+        }
+        if bias["field_beyond_curve"]:
+            flags.append(
+                {
+                    "code": "DC_BIAS_FIELD_BEYOND_CURVE",
+                    "h_dc_a_per_m": h_dc,
+                    "message": (
+                        "the DC bias field exceeds the last point of a dc_bias curve; "
+                        "the last factor was held, not extrapolated"
+                    ),
+                }
+            )
+        if bias["temperature_outside_curves"]:
+            flags.append(
+                {
+                    "code": "DC_BIAS_TEMPERATURE_OUTSIDE_CURVES",
+                    "curve_temperatures_c": bias["curve_temperatures_c"],
+                    "message": (
+                        "the evaluation temperature is not bracketed by dc_bias curves; "
+                        "the nearest curve was used alone"
+                    ),
+                }
+            )
     record.update(
         status="estimated",
         direction_changes_per_period=igse["direction_changes"],
         ki=igse_ki(selected.k, selected.alpha, selected.beta),
         temperature_factor=factor,
+        dc_bias=dc_bias,
         volumetric_loss_w_per_m3=volumetric,
         power_w=volumetric * binding.effective_volume_m3,
         flags=flags,
@@ -312,9 +443,14 @@ def build_core_losses_observation(result: Any) -> dict[str, Any]:
             "Post-processing ESTIMATE: iGSE on the recorded inductor current over the "
             "last declared period, with Steinmetz coefficients from a declared material "
             "card at a declared core temperature. Not a measurement; accuracy is bounded "
-            "by the card and by the declared omissions."
+            "by the card and by the declared omissions. A DC-bias factor is applied only "
+            "where the card carries curves, at a field converted with the card's one "
+            "relative permeability."
         ),
-        "method": "iGSE (Li, Abdallah, Sullivan, IEEE IAS 2001); B = L*i/(N*Ae)",
+        "method": (
+            "iGSE (Li, Abdallah, Sullivan, IEEE IAS 2001); B = L*i/(N*Ae); where the card "
+            "has dc_bias curves, times their factor at H_dc = |B_dc|/(mu0*mu_r)"
+        ),
         "evaluation_temperature_c": spec.evaluation_temperature_c,
         "period_s": period,
         "window": {
