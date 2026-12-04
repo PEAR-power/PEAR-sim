@@ -7,6 +7,16 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
+### Added
+
+- Second, independent validation of the iGSE core-loss estimate against measurement
+  (`tests/test_core_losses_triangular_zenodo.py`): TDK N30 ferrite and Magnetics XFlux
+  Ultra composite under triangles of duty 0.1–0.5 (Dobak et al.,
+  doi:10.5281/zenodo.21626116, CC BY 4.0; subset in `tests/data/`, credited in
+  `NOTICE`). The capability entry `electrothermal.core_loss_igse` and
+  `docs/model-format.md` §7b state what the comparison shows and where it is weak
+  (XFlux Ultra at 100 kHz, duty 0.1).
+
 ## [0.3.0] - 2026-12-02
 
 Gives the retained `analyze stability` and `analyze loop-gain` bundles a run identity

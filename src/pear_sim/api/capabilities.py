@@ -977,8 +977,17 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "measured triangles and trapezoids within median 20 % / 95th percentile "
             "60 %, a gate the shape-blind Steinmetz answer fails "
             "(tests/test_core_losses_magnet.py)",
-            "NOT validated: other materials, DC bias, temperatures outside 25-90 degC, "
-            "and any published coefficient set",
+            "VALIDATION against a second, independent measurement (Dobak et al., "
+            "doi:10.5281/zenodo.21626116): TDK N30 ferrite and Magnetics XFlux Ultra "
+            "composite at 100 mT, no DC bias — alpha and k fitted on measured sinusoids "
+            "predict measured triangles of duty 0.1-0.5 at 1, 10 and 100 kHz within "
+            "median 10 % / worst 30 % (measured: N30 worst 7.1 %, XFlux Ultra worst "
+            "24.9 %). The gate rejects the shape-blind Steinmetz answer on N30 only; on "
+            "XFlux Ultra iGSE has the lower RMS error but is not better at its worst "
+            "point, 100 kHz duty 0.1 (tests/test_core_losses_triangular_zenodo.py)",
+            "NOT validated: materials other than N87, N30 and XFlux Ultra, DC bias, "
+            "flux densities other than 100 mT on N30 and XFlux Ultra, temperatures "
+            "outside 25-90 degC, and any published coefficient set",
         ],
     },
     {

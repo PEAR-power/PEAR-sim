@@ -1498,6 +1498,15 @@ predict the measured triangles and trapezoids within a median error of 20 % and 
 material coefficients in `examples/buck_core_losses_n87.yaml` come from the MAS
 database and are NOT covered by that validation (MAS fits its ferrites preferring
 MagNet data, so the comparison would be circular).
+A second validation uses an independent laboratory and two other materials
+(`tests/test_core_losses_triangular_zenodo.py`; Dobak et al.,
+doi:10.5281/zenodo.21626116; TDK N30 ferrite and Magnetics XFlux Ultra composite at
+100 mT, no DC bias): `alpha` and `k` fitted on the measured sinusoids predict the
+measured triangles of duty 0.1–0.5 at 1, 10 and 100 kHz within a median error of 10 %
+and a worst error of 30 % (measured worst: N30 7.1 %, XFlux Ultra 24.9 %). That gate
+rejects the shape-blind Steinmetz answer on N30 only. On XFlux Ultra iGSE has the lower
+RMS error (8.2 % against 13.1 %) but over-predicts the 100 kHz, duty 0.1 triangle by
+24.9 %, where the shape-blind answer is 22.8 % low.
 Example: `examples/buck_core_losses_n87.yaml`.
 
 ## 7c. Switching transitions (section `switching_transitions`)

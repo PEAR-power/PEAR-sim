@@ -8,6 +8,15 @@ This product includes a subset of the Princeton MagNet measured core-loss data
 https://github.com/PrincetonUniversity/magnet, licensed under the MIT License,
 Copyright (c) 2021 Minjie Chen.
 
+This product includes measured magnetic-loss data
+(tests/data/zenodo_21626116_triangular_loss.csv) from S. Dobak, F. Onderko,
+J. Fuzer and P. Kollar, "Data Sets of Magnetic Loss Measurements on Soft Magnetic
+Composite and Mn-Zn Ferrite under Symmetric and Asymmetric Triangular Magnetic
+Polarization Profiles", Zenodo, https://doi.org/10.5281/zenodo.21626116, licensed
+under the Creative Commons Attribution 4.0 International License
+(https://creativecommons.org/licenses/by/4.0/). The eight data files were merged
+into one table; the values are unchanged.
+
 examples/buck_core_losses_n87.yaml contains Steinmetz coefficients of the TDK N87
 ferrite copied from the MAS (Magnetic Agnostic Structure) material database,
 https://github.com/Power-Supply-Manufacturers-Association/MAS, licensed under the

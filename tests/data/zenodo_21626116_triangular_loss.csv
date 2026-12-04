@@ -1,0 +1,74 @@
+# Measured magnetic loss per cycle under sinusoidal and triangular polarization, peak 100 mT.
+# Materials: N30 = TDK Electronics N30 Mn-Zn ferrite; XFLUX_ULTRA = Magnetics XFlux Ultra soft magnetic composite.
+# Source: S. Dobak, F. Onderko, J. Fuzer, P. Kollar, 'Data Sets of Magnetic Loss Measurements on Soft Magnetic
+#   Composite and Mn-Zn Ferrite under Symmetric and Asymmetric Triangular Magnetic Polarization Profiles',
+#   Zenodo, doi:10.5281/zenodo.21626116, licensed CC BY 4.0.
+# Obtained from the byte-for-byte mirror huggingface.co/datasets/AIPE-Labs/AIPE-Magnetics-Dataset,
+#   revision 2cca63a2cea8a4f6eecb44a09b079a24a38db85b, raw/zenodo_21626116_smc_ferrite_triangular/files/;
+#   every original file matched the SHA-256 that mirror pins for the Zenodo download (listed below).
+#   zenodo.org itself was not reachable when this subset was made, so the hashes were not re-derived there.
+# Changes: the eight data files were merged into one table and CRLF/blank cells dropped; values are unchanged.
+# Columns: duty is the rising fraction of the period (empty for a sinusoid); energy is J/m^3 per cycle.
+#   Ferrite_sin.txt sha256 018b0267ac4ab1ba56a68c6e508a863b8864ae5103cd511b7d2bdc2c91c97f52
+#   Ferrite_tri_1kHz.txt sha256 32ce229d715433f7bb222404790781b0feaf96aa59e68b26c6568e0f176a0027
+#   Ferrite_tri_10kHz.txt sha256 08bc89e4739a7637937eff407e91ffae853fe7d06c8e6c22db96e31477471d0c
+#   Ferrite_tri_100kHz.txt sha256 7f273218aacbbd1da417e82addc6b8de88e206b95200e37c9431550001eb2af1
+#   SMC_sin.txt sha256 06edbedd4d8777cef53c3ee506c88e704bb94f5d2d04944ceeac0dbe9c806b32
+#   SMC_tri_1kHz.txt sha256 7e71c73658311487d2aa441fc8354deac61aaaed41ba30213957eaf18f9ebd71
+#   SMC_tri_10kHz.txt sha256 eb445188b30badc17257d8fa2d95610845286f0c2f85b15aca7f7d8096658a2c
+#   SMC_tri_100kHz.txt sha256 f4ee79a2e3e65c3ac5b4c92a9ff96bcd9ee95b69781a6cf856a75f3fb2f9b447
+material,excitation,frequency_hz,duty,energy_j_per_m3
+N30,sine,500,,0.21650112
+N30,sine,1000,,0.2214216
+N30,sine,2000,,0.229833714846375
+N30,sine,5000,,0.245026047530748
+N30,sine,10000,,0.265328339750908
+N30,sine,20000,,0.30014928
+N30,sine,50000,,0.41086008
+N30,sine,100000,,0.59537808
+N30,sine,150000,,0.816079746198101
+N30,sine,200000,,1.04875210541169
+N30,sine,250000,,1.3054147984859
+N30,triangle,1000,0.1,0.220540668753549
+N30,triangle,1000,0.2,0.216390208524381
+N30,triangle,1000,0.3,0.216047883073871
+N30,triangle,1000,0.4,0.216390208524381
+N30,triangle,1000,0.5,0.215620737718871
+N30,triangle,10000,0.1,0.291432551660088
+N30,triangle,10000,0.2,0.264964012073369
+N30,triangle,10000,0.3,0.250716830535448
+N30,triangle,10000,0.4,0.245901121629195
+N30,triangle,10000,0.5,0.246876348417249
+N30,triangle,100000,0.1,0.998003250522405
+N30,triangle,100000,0.2,0.725516600882285
+N30,triangle,100000,0.3,0.60208962154632
+N30,triangle,100000,0.4,0.540515439981426
+N30,triangle,100000,0.5,0.512653819363826
+XFLUX_ULTRA,sine,100,,7.52219337676448
+XFLUX_ULTRA,sine,200,,7.54096653693903
+XFLUX_ULTRA,sine,500,,7.64282522219869
+XFLUX_ULTRA,sine,1000,,7.94620799103374
+XFLUX_ULTRA,sine,2000,,8.29015717115712
+XFLUX_ULTRA,sine,5000,,9.34380384245533
+XFLUX_ULTRA,sine,10000,,11.292632994404
+XFLUX_ULTRA,sine,20000,,16.87
+XFLUX_ULTRA,sine,50000,,29.5063418449074
+XFLUX_ULTRA,sine,100000,,46.0987966236237
+XFLUX_ULTRA,sine,150000,,62.7977731677248
+XFLUX_ULTRA,sine,200000,,76.300024345865
+XFLUX_ULTRA,sine,250000,,89.8834314074647
+XFLUX_ULTRA,triangle,1000,0.1,8.09304944696899
+XFLUX_ULTRA,triangle,1000,0.2,7.90049906056017
+XFLUX_ULTRA,triangle,1000,0.3,7.77468401390827
+XFLUX_ULTRA,triangle,1000,0.4,7.77468401390827
+XFLUX_ULTRA,triangle,1000,0.5,7.77468401390827
+XFLUX_ULTRA,triangle,10000,0.1,15.9122405757374
+XFLUX_ULTRA,triangle,10000,0.2,13.0191941104769
+XFLUX_ULTRA,triangle,10000,0.3,11.5423904621499
+XFLUX_ULTRA,triangle,10000,0.4,10.8245199919342
+XFLUX_ULTRA,triangle,10000,0.5,10.4
+XFLUX_ULTRA,triangle,100000,0.1,59.7170911496875
+XFLUX_ULTRA,triangle,100000,0.2,48.1410903902744
+XFLUX_ULTRA,triangle,100000,0.3,41.536431990117
+XFLUX_ULTRA,triangle,100000,0.4,38.9771623492575
+XFLUX_ULTRA,triangle,100000,0.5,38.073315289131
