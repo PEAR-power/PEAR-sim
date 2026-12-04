@@ -985,9 +985,21 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "24.9 %). The gate rejects the shape-blind Steinmetz answer on N30 only; on "
             "XFlux Ultra iGSE has the lower RMS error but is not better at its worst "
             "point, 100 kHz duty 0.1 (tests/test_core_losses_triangular_zenodo.py)",
-            "NOT validated: materials other than N87, N30 and XFlux Ultra, DC bias, "
-            "flux densities other than 100 mT on N30 and XFlux Ultra, temperatures "
-            "outside 25-90 degC, and any published coefficient set",
+            "NIGHTLY, outside pull-request CI (tests/test_core_losses_magnet_full.py, "
+            "skipped without the externally acquired table): the same design on the "
+            "whole MagNet steady-state table, 15 ferrites at 25-90 degC. Zero bias: 45 "
+            "of 60 material-temperature groups inside the 20 % / 60 % gate; OUTSIDE it "
+            "3C92 at 25, 70 and 90 degC (iGSE systematically low, on triangles not "
+            "better than shape-blind Steinmetz), N49 at 50-90 degC and ML95S at 70 degC "
+            "(95th percentile 61-68 %); not fitted, hence no evidence: 3F4, 79 above "
+            "25 degC, ML95S at 90 degC",
+            "MEASURED LIMIT, same nightly run: under DC bias, which is not modelled, "
+            "zero-bias coefficients UNDER-predict — median signed error -14 % to -64 % "
+            "at a bias field of 30 A/m, -23 % to -71 % at 45 A/m, from where no "
+            "material-temperature group is inside the gate",
+            "NOT validated: DC bias (measured to under-predict, see above), materials "
+            "outside those named above, flux densities other than 100 mT on XFlux "
+            "Ultra, temperatures outside 25-90 degC, and any published coefficient set",
         ],
     },
     {

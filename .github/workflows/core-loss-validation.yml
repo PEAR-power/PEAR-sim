@@ -1,0 +1,58 @@
+name: core-loss-validation
+
+# Nightly comparison of the iGSE core-loss producer with the whole Princeton
+# MagNet steady-state table (15 ferrites, four temperatures, DC bias). It is
+# validation against measurement that is too large to vendor: the table is
+# acquired here, at a pinned revision and SHA-256, by an explicit step — tests
+# never fetch. A failing night is a failed scheduled run, not a blocked pull
+# request; the pull-request evidence stays tests/test_core_losses_magnet.py.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "47 2 * * *" # 02:47 UTC daily, off the top of the hour
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-loss-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  PYTHONHASHSEED: "0"
+  PEAR_SIM_UV_VERSION: "0.11.28"
+
+jobs:
+  magnet-igse:
+    name: magnet-igse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PEAR_SIM_VALIDATION_ARTIFACTS: ${{ github.workspace }}/validation-artifacts
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          version: ${{ env.PEAR_SIM_UV_VERSION }}
+          python-version: "3.12.13"
+          enable-cache: true
+      - name: Install locked environment
+        run: uv sync --locked --extra dev
+      - name: Acquire the pinned MagNet table (SHA-256 verified)
+        run: uv run --with pyarrow python scripts/fetch_magnet_validation_data.py
+      - name: Compare iGSE with the measurements
+        run: uv run pytest tests/test_core_losses_magnet_full.py -q -rs
+      - name: A skipped comparison is not-run, never a pass
+        run: test -s "$PEAR_SIM_VALIDATION_ARTIFACTS/magnet_igse_validation_summary.json"
+      - name: Upload the per-group error summary
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: magnet-igse-validation-summary
+          path: |
+            validation-artifacts/magnet_igse_validation_summary.json
+            validation-artifacts/magnet_steady_state_scalar.json
+          if-no-files-found: warn
+          retention-days: 30

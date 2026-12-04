@@ -16,6 +16,16 @@ break the model format; every break carries a migration note).
   `NOTICE`). The capability entry `electrothermal.core_loss_igse` and
   `docs/model-format.md` §7b state what the comparison shows and where it is weak
   (XFlux Ultra at 100 kHz, duty 0.1).
+- Nightly validation of the iGSE estimate on the whole Princeton MagNet steady-state
+  table (`tests/test_core_losses_magnet_full.py`, workflow `core-loss-validation`).
+  The table (724,913 accepted measurements, CC BY 4.0) stays outside the repository;
+  `scripts/fetch_magnet_validation_data.py` acquires it at a pinned revision and
+  SHA-256, and without it the tests are skipped (not-run). Measured at zero bias: 45 of
+  60 material–temperature groups inside the 20 % / 60 % gate, 7 outside (3C92, N49,
+  ML95S), 8 not fitted. Measured under DC bias, which the estimate does not model: a
+  median under-prediction of 14–64 % at 30 A/m, growing with the field. Both findings
+  are asserted by the tests and stated in the capability entry and in
+  `docs/model-format.md` §7b; no claim is widened.
 
 ## [0.3.0] - 2026-12-02
 

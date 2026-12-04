@@ -1507,6 +1507,18 @@ and a worst error of 30 % (measured worst: N30 7.1 %, XFlux Ultra 24.9 %). That 
 rejects the shape-blind Steinmetz answer on N30 only. On XFlux Ultra iGSE has the lower
 RMS error (8.2 % against 13.1 %) but over-predicts the 100 kHz, duty 0.1 triangle by
 24.9 %, where the shape-blind answer is 22.8 % low.
+A nightly run, outside pull-request CI, repeats the MagNet design on the whole
+steady-state table (`tests/test_core_losses_magnet_full.py`, data acquired by
+`scripts/fetch_magnet_validation_data.py` at a pinned revision; 15 ferrites, 25–90 °C).
+At zero bias 45 of the 60 material–temperature groups are inside the same 20 % / 60 %
+gate; 7 are outside it (3C92 at 25, 70 and 90 °C, where iGSE is systematically low and
+on triangles no better than the shape-blind answer; N49 at 50–90 °C and ML95S at 70 °C
+on the 95th percentile); 8 could not be fitted and are not-run (3F4 entirely, 79 above
+25 °C, ML95S at 90 °C). The same run measures the omission of DC bias: with zero-bias
+coefficients the estimate is LOW by a median of 14–64 % at a bias field of 30 A/m and
+by 23–71 % at 45 A/m, from where no group is inside the gate. For an inductor that
+carries DC — the choke of a DC-DC converter — read the reported loss as a lower bound of
+unknown slack, and look at the recorded `B_dc`.
 Example: `examples/buck_core_losses_n87.yaml`.
 
 ## 7c. Switching transitions (section `switching_transitions`)

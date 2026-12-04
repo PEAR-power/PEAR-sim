@@ -221,7 +221,9 @@ is *verification* (the implementation solves the model it claims to), not *valid
 against hardware. One claim rests on measurements: the core-loss estimate is validated
 against measured core loss (Princeton MagNet, TDK N87, `tests/test_core_losses_magnet.py`; and
 an independent data set on TDK N30 and Magnetics XFlux Ultra,
-`tests/test_core_losses_triangular_zenodo.py`);
+`tests/test_core_losses_triangular_zenodo.py`; a nightly run on the whole MagNet table,
+`tests/test_core_losses_magnet_full.py`, also records where it fails: three ferrite
+groups at zero bias, and every material under DC bias, where the estimate is low);
 every other claim is verification. Where a capability has no
 independent comparison at all, its capability entry says so.
 
