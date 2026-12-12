@@ -63,7 +63,9 @@ Working with a system-level simulator is 90% *analyses*, not waveform staring:
 periodic steady state, loop gain/Bode with margins, sweeps. Control blocks are
 tracked separately. Since this note was written, steady state by shooting, loop gain
 with margins, closed-loop Floquet analysis, sweeps, batch screening and global
-sensitivity have shipped; `pear-sim capabilities` gives the status of each.
+sensitivity have shipped. `pear-sim capabilities` states the status of the analyses it
+registers; batch screening and sensitivity have no entry there, and their limits are in
+[batch.md](batch.md) and [sensitivity.md](sensitivity.md).
 
 ## What we deliberately do NOT copy
 
