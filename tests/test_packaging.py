@@ -43,7 +43,7 @@ def test_registry_entry_fits_the_registry_limits() -> None:
 
 def _relative_targets(markdown: str) -> list[str]:
     targets = (
-        re.findall(r"\]\(([^)\s]+)", markdown)
+        re.findall(r"\]\(\s*<?([^)>\s]+)", markdown)
         + re.findall(r"^ {0,3}\[[^\]]+\]:\s*<?([^>\s]+)", markdown, re.MULTILINE)
         + re.findall(r"""(?:src|href)=["']([^"']+)""", markdown)
     )
@@ -64,4 +64,6 @@ def test_relative_link_check_tells_relative_from_absolute() -> None:
     ]
     assert _relative_targets("[Guide][guide]\n\n[guide]: docs/api.md\n") == ["docs/api.md"]
     assert _relative_targets("[a](https://example.com/a.md) [b](#install)") == []
+    assert _relative_targets("[a](<docs/a.md>)") == ["docs/a.md"]
+    assert _relative_targets("[a](<https://example.com/a.md>)") == []
     assert _relative_targets("[a][g]\n\n[g]: https://example.com/a.md\n") == []
