@@ -1,6 +1,6 @@
 # Complementary PWM and dead time
 
-Status: experimental in PEARSim 0.3.0.dev0. This is a control-schedule contract,
+Status: experimental. This is a control-schedule contract,
 not a claim that a converter, inverter, or hardware design has been validated.
 
 ## Source contract

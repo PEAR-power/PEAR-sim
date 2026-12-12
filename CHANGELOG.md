@@ -7,6 +7,30 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-12
+
+Documentation release. The simulator, its schemas and its results are those of 0.3.0;
+only the recorded package version, and with it `run_sha256`, differs.
+
+### Fixed
+
+- The project page on PyPI: every link in `README.md` to a file of this repository, and the
+  report screenshot, was relative and therefore broken there. They are absolute now, and
+  `tests/test_packaging.py` refuses a relative one.
+- Documentation that described shipped features as missing or planned: closed-loop control
+  blocks (`docs/stability-analysis.md`), the Python API, the solver choices and `compare`
+  (`docs/architecture.md`), batch screening and global sensitivity
+  (`docs/component-roadmap.md`), and the diode limit, 64 rather than 16
+  (`docs/universality.md`). `docs/architecture.md` no longer announces `compile` and
+  `measure` commands that do not exist.
+
+### Added
+
+- `README.md` describes the `run.json` of the `analyze stability` and `analyze loop-gain`
+  bundles. `docs/api.md` lists the remaining `pear_sim.api` functions and the analysis
+  error codes. `docs/README.md` links the batch, sensitivity, compiled-kernel and
+  validation pages.
+
 ## [0.3.0] - 2026-12-02
 
 Gives the retained `analyze stability` and `analyze loop-gain` bundles a run identity

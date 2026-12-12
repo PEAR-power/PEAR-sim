@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -38,3 +39,25 @@ def test_registry_entry_fits_the_registry_limits() -> None:
     entry = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
     assert len(entry["description"]) <= 100
     assert entry["version"] == _project(ROOT / "pyproject.toml")["version"]
+
+
+def _relative_targets(markdown: str) -> list[str]:
+    targets = re.findall(r"\]\(([^)\s]+)", markdown) + re.findall(
+        r"""(?:src|href)=["']([^"']+)""", markdown
+    )
+    return [t for t in targets if not t.startswith(("https://", "http://", "mailto:", "#"))]
+
+
+def test_published_readmes_have_no_relative_links() -> None:
+    # PyPI renders these files outside the repository, where a relative link or
+    # image is dead.
+    for path in (ROOT / "README.md", ROOT / "packaging" / "pear-sim-mcp" / "README.md"):
+        assert _relative_targets(path.read_text(encoding="utf-8")) == []
+
+
+def test_relative_link_check_tells_relative_from_absolute() -> None:
+    assert _relative_targets("[a](docs/a.md) <img src=\"docs/b.png\">") == [
+        "docs/a.md",
+        "docs/b.png",
+    ]
+    assert _relative_targets("[a](https://example.com/a.md) [b](#install)") == []

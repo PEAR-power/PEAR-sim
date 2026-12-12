@@ -1,7 +1,7 @@
 # PEARSim
 
 [![CI](https://github.com/PEAR-power/pear-sim/actions/workflows/ci.yml/badge.svg)](https://github.com/PEAR-power/pear-sim/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://github.com/PEAR-power/pear-sim/blob/main/pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](#license)
 [![PyPI](https://img.shields.io/pypi/v/pear-sim.svg)](https://pypi.org/project/pear-sim/)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.PEAR--power%2Fpear--sim-blue.svg)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.PEAR-power/pear-sim)
@@ -79,7 +79,7 @@ visible), the physics audit, switching timeline, losses and junction temperature
 device cards are declared, and provenance.
 
 <p align="center">
-  <img src="docs/images/report-buck.png" width="720"
+  <img src="https://raw.githubusercontent.com/PEAR-power/pear-sim/main/docs/images/report-buck.png" width="720"
        alt="PEARSim offline report for the buck example: run summary, warnings and the v(out) waveform with its zoom window">
 </p>
 
@@ -100,10 +100,10 @@ latter would move the server into the PEARSim checkout.)
 Then ask, for example, *"Design a 48 V to 12 V, 10 A synchronous buck at 200 kHz and
 check the output ripple"*. The agent starts from a shipped example, validates the model,
 simulates it and reports the numbers together with the tool's warnings — in our
-[agent evaluation](evals/mcp/README.md) Claude Opus 5.5 passed 33 of 33 graded runs (11
+[agent evaluation](https://github.com/PEAR-power/pear-sim/blob/main/evals/mcp/README.md) Claude Opus 5.5 passed 33 of 33 graded runs (11
 engineering tasks × 3), with every quoted number checked against the simulator. Configuration
 for other clients, the tool list and the safety rules (closed filesystem boundary, time
-limits, compact results): [agent interface](docs/agent-interface.md).
+limits, compact results): [agent interface](https://github.com/PEAR-power/pear-sim/blob/main/docs/agent-interface.md).
 
 A buck in full, so you can see the whole format at once:
 
@@ -138,7 +138,7 @@ outputs: [v(out), i(l1), i(q1), i(d1)]
 
 Units are explicit and checked (`100 uF`, `20 kHz`, `40 %`). There is no expression
 language: `${1/fsw}` is an error, not a feature — a value you cannot name is a value you
-cannot audit. Full contract: [model format](docs/model-format.md).
+cannot audit. Full contract: [model format](https://github.com/PEAR-power/pear-sim/blob/main/docs/model-format.md).
 
 ---
 
@@ -179,13 +179,13 @@ retained results do not depend on the job count.
 grid or a list), ranks them against a declared objective and constraints (for example:
 lowest device losses with output ripple under 0.5 V and every junction under 125 °C) and
 re-runs the finalists in full, checking they reproduce the screening numbers. The winner
-is the best of the sample, not an optimum. See [docs/batch.md](docs/batch.md).
-An optional compiled kernel in Rust (`--backend rust`, [docs/rust-core.md](docs/rust-core.md))
+is the best of the sample, not an optimum. See [docs/batch.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/batch.md).
+An optional compiled kernel in Rust (`--backend rust`, [docs/rust-core.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/rust-core.md))
 integrates segments with a step-for-step port of SciPy's RK45; the Python engine stays
 the reference and every covered example is checked against it in CI.
 `pear-sim sensitivity` answers which parameters move which outputs over declared ranges:
 Morris screening or Sobol indices, each with a bootstrap 95 % interval
-([docs/sensitivity.md](docs/sensitivity.md)).
+([docs/sensitivity.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/sensitivity.md)).
 
 **Reuse.** Declared subcircuits let you write a bridge once and instantiate it: the
 twelve-pulse rectifier is one `three_phase_diode_bridge` definition used twice. Expansion
@@ -214,7 +214,7 @@ independent classes of evidence, and the evidence is kept, not asserted:
 3. **Physics invariants.** Per-run energy balance, KCL/KVL structure, mode-coverage
    observations, and analytic self-checks on recognized topologies.
 
-Comparison records live in [`validation/oracle-records/`](validation/oracle-records/):
+Comparison records live in [`validation/oracle-records/`](https://github.com/PEAR-power/pear-sim/tree/main/validation/oracle-records/):
 each carries the deviation actually measured against the tolerance declared, and every
 record must be regenerable by a test in this repository. Agreement between two simulators
 is *verification* (the implementation solves the model it claims to), not *validation*
@@ -293,6 +293,12 @@ with SHA-256 and byte count for every file. Topology- and analysis-specific arti
 (`analytic-checks.json`, `gate-drive.json`, `resonance.json`, `losses-thermal.json`,
 `harmonics.json`, `modulation-cycles.jsonl`, …) appear when the model calls for them.
 
+`analyze stability` and `analyze loop-gain` write their own bundles, also with a
+`run.json`: the request that was analysed, a `run_sha256` that covers it, and the
+capability status of each method used. It has its own schema
+(`pear-sim/analysis-run/v0.1`), so nothing mistakes a margin for a transient run
+([stability analysis](https://github.com/PEAR-power/pear-sim/blob/main/docs/stability-analysis.md)).
+
 ### Lean runs (`--lean`)
 
 A parameter search runs the same circuit hundreds of times and reads three numbers back;
@@ -337,10 +343,10 @@ destination.
 Beyond running one model, the project is growing the pieces needed to *choose* a design
 rather than only check one. These are early and marked experimental:
 
-- **[Design specification](docs/design-spec.md)** — requirements as a typed object that
+- **[Design specification](https://github.com/PEAR-power/pear-sim/blob/main/docs/design-spec.md)** — requirements as a typed object that
   separates hard constraints from soft ones and asks a question instead of inventing a
   default.
-- **[Topology library](docs/topology-library.md)** — one YAML file per topology:
+- **[Topology library](https://github.com/PEAR-power/pear-sim/blob/main/docs/topology-library.md)** — one YAML file per topology:
   prerequisites, the switching cycle as data, and a mandatory list of known limitations
   (an empty list is a claim, so the format refuses it).
 - **Gradient engine** — sensitivities of steady-state metrics to design parameters
@@ -348,7 +354,7 @@ rather than only check one. These are early and marked experimental:
   saltation for natural commutation. It gives direction; the oracle remains the only
   thing that issues a pass.
 
-Direction and open items: [component roadmap](docs/component-roadmap.md) and the issue
+Direction and open items: [component roadmap](https://github.com/PEAR-power/pear-sim/blob/main/docs/component-roadmap.md) and the issue
 tracker.
 
 ---
@@ -360,7 +366,7 @@ tracker.
 `verify`, `review`, `topology`, `doctor`, `mcp`.
 
 Three surfaces, one contract: the CLI, a typed Python API (`pear_sim.api`,
-[docs](docs/api.md)) and the MCP server ([agent interface](docs/agent-interface.md)) — the
+[docs](https://github.com/PEAR-power/pear-sim/blob/main/docs/api.md)) and the MCP server ([agent interface](https://github.com/PEAR-power/pear-sim/blob/main/docs/agent-interface.md)) — the
 same scenario through any of them produces a bit-identical `run_sha256`.
 
 `pear-sim doctor` reports versions, package integrity, available oracle backends and a
@@ -371,9 +377,9 @@ Reviewing work: `review prepare` builds a hash-bound packet of what was simulate
 binding. It is an auditable transport format — **not** a signature authority and not
 organizational authorization; reviewer identity is not authenticated.
 
-Development: `uv run pytest` (about 1,700 tests) and `uv run ruff check .` must be green
-per commit. Contributor rules: [CONTRIBUTING.md](CONTRIBUTING.md) and
-[AGENTS.md](AGENTS.md); architecture in [docs/architecture.md](docs/architecture.md).
+Development: `uv run pytest` (about 1,750 tests) and `uv run ruff check .` must be green
+per commit. Contributor rules: [CONTRIBUTING.md](https://github.com/PEAR-power/pear-sim/blob/main/CONTRIBUTING.md) and
+[AGENTS.md](https://github.com/PEAR-power/pear-sim/blob/main/AGENTS.md); architecture in [docs/architecture.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/architecture.md).
 
 CI runs Linux (Python 3.11 and 3.13; x86-64 and ARM), Windows and macOS, plus the
 ngspice and motulator oracles and the compiled kernel's parity with the Python engine.
@@ -388,13 +394,13 @@ scheduled gate edges and natural diode commutations — are located as exact ins
 stepped over. That keeps capacitor voltages and inductor currents continuous, makes runs
 deterministic, and lets steady state, small-signal averaging and sensitivities work on the
 same exact period map. Details and the reasons behind the main choices:
-[architecture](docs/architecture.md) and the [ADRs](docs/adr/). The optional compiled
-kernel ([docs/rust-core.md](docs/rust-core.md)) sits behind the same model format, CLI and
+[architecture](https://github.com/PEAR-power/pear-sim/blob/main/docs/architecture.md) and the [ADRs](https://github.com/PEAR-power/pear-sim/tree/main/docs/adr/). The optional compiled
+kernel ([docs/rust-core.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/rust-core.md)) sits behind the same model format, CLI and
 MCP contract; the Python engine remains the reference.
 
 ## Contributing
 
-Contributions are welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md) first. In short:
+Contributions are welcome — please read [CONTRIBUTING.md](https://github.com/PEAR-power/pear-sim/blob/main/CONTRIBUTING.md) first. In short:
 every change rests on public mathematics, standards, openly licensed sources or your own
 work; no proprietary or decompiled code, copied component libraries or demo models, or
 model files from commercial tools; every bugfix starts with a failing test; and a new
@@ -405,13 +411,13 @@ inclusion in this project is licensed under the Apache License 2.0, without any 
 terms or conditions.
 
 The product name is **PEARSim**; the distribution and the executable are `pear-sim`, the
-import package is `pear_sim` — see [ADR 0003](docs/adr/0003-pear-sim-naming.md).
+import package is `pear_sim` — see [ADR 0003](https://github.com/PEAR-power/pear-sim/blob/main/docs/adr/0003-pear-sim-naming.md).
 
 ## License
 
 Copyright 2026 PEAR Power and the PEARSim contributors.
 
-Licensed under the [Apache License, Version 2.0](LICENSE). The license does not grant
+Licensed under the [Apache License, Version 2.0](https://github.com/PEAR-power/pear-sim/blob/main/LICENSE). The license does not grant
 permission to use the PEAR Power or PEARSim names or logos except as required to describe
 the origin of the software. Third-party datasets, examples and optional backends keep their
 own notices.
