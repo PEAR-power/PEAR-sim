@@ -160,6 +160,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, help="Write the comparison record as JSON"
     )
     topology_compare.add_argument("--json", action="store_true")
+    card = subparsers.add_parser(
+        "card", help="Compile device cards from declared datasheet evidence"
+    )
+    card_actions = card.add_subparsers(dest="card_action", required=True)
+    card_build = card_actions.add_parser(
+        "build",
+        help=(
+            "Compile one device_cards entry (conduction, switching, Foster) from a "
+            "pear-sim/device-evidence/v0.1 document, with datasheet checks"
+        ),
+    )
+    card_build.add_argument("evidence", type=Path, help="Evidence document (JSON or YAML)")
+    card_build.add_argument("--out", type=Path, required=True, help="Empty output directory")
+    card_build.add_argument("--json", action="store_true")
     doctor = subparsers.add_parser(
         "doctor", help="Diagnose runtime, backends and platform capabilities"
     )
@@ -578,6 +592,35 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  float probe digest: {probe['digest']}")
                 print(f"  limits: {len(payload['limits'])} enforced (see --json)")
             return 0 if payload["status"] == "ok" else 1
+        if args.command == "card":
+            from pear_sim.devices import compile_device_card, write_card_bundle
+            from pear_sim.devices.card_compiler import load_evidence
+
+            result = compile_device_card(load_evidence(args.evidence))
+            files = write_card_bundle(result, args.out)
+            build = result["build"]
+            payload = {
+                "ok": True,
+                "card_id": result["card_id"],
+                "confidence": build["confidence"],
+                "checks": {
+                    status: sum(1 for c in build["checks"] if c.get("status") == status)
+                    for status in ("pass", "fail", "not_evaluated")
+                },
+                "warnings": build["warnings"],
+                "files": {"card": files["card"], "build": files["build"]},
+            }
+            if args.json:
+                print(json.dumps(payload, indent=2))
+            else:
+                print(f"card {result['card_id']}: confidence "
+                      + ", ".join(f"{k}={v}" for k, v in build["confidence"].items()))
+                print(f"  checks: {payload['checks']['pass']} pass, {payload['checks']['fail']} fail, "
+                      f"{payload['checks']['not_evaluated']} not evaluated")
+                for warning in build["warnings"]:
+                    print(f"  warning: {warning}")
+                print(f"  wrote {files['card']} and {files['build']}")
+            return 0
         if args.command == "topology":
             from pear_sim.topology import load_topology_library, verify_entry_sequence
 

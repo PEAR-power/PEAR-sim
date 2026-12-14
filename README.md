@@ -249,7 +249,10 @@ Read this before trusting a number.
   junction temperature to a fixed point on the recorded run and withholds every number
   when there is none (`thermal_runaway`); it still does not change the waveforms. Core
   loss (iGSE) is post-processing in the same sense.
-- **No part catalogue.** Every device card shipped in this repo is synthetic. A loss or
+- **No part catalogue.** Every device card shipped in this repo is synthetic.
+  `pear-sim card build` (experimental) compiles a card from datasheet points you supply; it
+  does not read the PDF
+  ([device-card compiler](https://github.com/PEAR-power/pear-sim/blob/main/docs/device-card-compiler.md)). A loss or
   temperature number is exactly as good as the card it came from, and the tool cannot
   tell you the card is fiction.
 - **Not a general DAE solver.** Capacitor loops, general inductor cutsets and arbitrary
@@ -362,7 +365,7 @@ tracker.
 ## Working with it
 
 `pear-sim --help` is the command reference. Beyond the four commands above:
-`catalog`, `capabilities`, `spec`, `render`, `evaluate`, `analyze`, `compare`, `sweep`, `batch`, `sensitivity`,
+`catalog`, `capabilities`, `card`, `spec`, `render`, `evaluate`, `analyze`, `compare`, `sweep`, `batch`, `sensitivity`,
 `verify`, `review`, `topology`, `doctor`, `mcp`.
 
 Three surfaces, one contract: the CLI, a typed Python API (`pear_sim.api`,
@@ -377,7 +380,7 @@ Reviewing work: `review prepare` builds a hash-bound packet of what was simulate
 binding. It is an auditable transport format — **not** a signature authority and not
 organizational authorization; reviewer identity is not authenticated.
 
-Development: `uv run pytest` (about 1,750 tests) and `uv run ruff check .` must be green
+Development: `uv run pytest` (about 1,800 tests) and `uv run ruff check .` must be green
 per commit. Contributor rules: [CONTRIBUTING.md](https://github.com/PEAR-power/pear-sim/blob/main/CONTRIBUTING.md) and
 [AGENTS.md](https://github.com/PEAR-power/pear-sim/blob/main/AGENTS.md); architecture in [docs/architecture.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/architecture.md).
 

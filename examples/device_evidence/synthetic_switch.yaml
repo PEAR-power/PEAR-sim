@@ -1,0 +1,94 @@
+# Input of `pear-sim card build` (pear-sim/device-evidence/v0.1). Synthetic, not a real device.
+schema: pear-sim/device-evidence/v0.1
+card_id: example_switch
+kind: switch
+provenance: {source: Synthetic datasheet for the pear-sim card build example (not a real device)}
+validity: {tj_min_c: 25, tj_max_c: 150, current_max_a: 50}
+conduction:
+  curves:
+  - tj_c: 25
+    origin: vector_digitized
+    provenance: {source: Synthetic datasheet for the pear-sim card build example (not a real device), page: 3, figure: Fig.
+        5}
+    points_v_a:
+    - [0.0, 0]
+    - [0.2, 5]
+    - [0.4, 10]
+    - [0.8, 20]
+    - [1.2, 30]
+    - [1.6, 40]
+    - [2.0, 50]
+  - tj_c: 150
+    origin: vector_digitized
+    provenance: {source: Synthetic datasheet for the pear-sim card build example (not a real device), page: 3, figure: Fig.
+        6}
+    points_v_a:
+    - [0.0, 0]
+    - [0.35, 5]
+    - [0.7, 10]
+    - [1.4, 20]
+    - [2.1, 30]
+    - [2.8, 40]
+    - [3.5, 50]
+  blends:
+  - tj_c: 100
+    between_c: [25, 150]
+    weight: 0.6
+    basis: RDS(on) table at 100 C
+switching:
+  test_voltage_v: 400
+  test_temperature_c: 150
+  curves:
+    e_on:
+      origin: table
+      provenance: {source: Synthetic datasheet for the pear-sim card build example (not a real device), page: 5}
+      points_a_j:
+      - [0, 0.0]
+      - [5, 5.25e-05]
+      - [10, 0.00011]
+      - [20, 0.00024]
+      - [30, 0.00039]
+      - [40, 0.00056]
+      - [50, 0.00075]
+    e_off:
+      origin: table
+      provenance: {source: Synthetic datasheet for the pear-sim card build example (not a real device), page: 5}
+      points_a_j:
+      - [0, 0.0]
+      - [5, 2.5e-05]
+      - [10, 5.0e-05]
+      - [20, 0.0001]
+      - [30, 0.00015]
+      - [40, 0.0002]
+      - [50, 0.00025]
+thermal:
+  stages: 4
+  provenance: {source: Synthetic datasheet for the pear-sim card build example (not a real device), page: 7, figure: Fig.
+      14}
+  zth_curve:
+    origin: vector_digitized
+    points_s_k_per_w:
+    - [1.0e-05, 0.023226]
+    - [3.0e-05, 0.049323]
+    - [0.0001, 0.082623]
+    - [0.0003, 0.134617]
+    - [0.001, 0.232136]
+    - [0.003, 0.328946]
+    - [0.01, 0.45445]
+    - [0.03, 0.55792]
+    - [0.1, 0.641082]
+    - [0.3, 0.649989]
+checks:
+- id: rdson_25
+  quantity: v_on
+  tj_c: 25
+  current_a: 20
+  value: 0.8
+  provenance: {source: Synthetic datasheet for the pear-sim card build example (not a real device), page: 2, figure: Table
+      2}
+- id: rth
+  quantity: rth_jc
+  value: 0.65
+  tolerance: 0.03
+  provenance: {source: Synthetic datasheet for the pear-sim card build example (not a real device), page: 2, figure: Table
+      1}
