@@ -157,6 +157,7 @@ Thermal functionality starts only after electrical switching waveforms and event
 | Electrothermal iteration | Later | Electrical loss to junction temperature with documented coupling cadence |
 | Core loss of linear inductors (iGSE) | Later | First slice exists as experimental post-processing (`core_losses`, model-format §7b), validated against measured MagNet N87 loss; DC bias, relaxation loss and minor loops are declared omissions |
 | Manufacturer model import | Deferred | Per-format and per-dataset license review required |
+| Card compilation from datasheet evidence | Later | First slice exists as experimental `pear-sim card build` (docs/device-card-compiler.md): declared curve points to a `device_cards` entry with checks; PDF reading stays outside PEARSim |
 
 The validation plan already reserves cases for conduction and double-pulse losses, Foster impedance, and end-to-end electrothermal behavior. Their presence in the manifest does not mean the components are implemented.
 

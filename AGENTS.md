@@ -67,6 +67,7 @@ files keep it.
 - `src/pear_sim/evidence/floquet.py`: retained closed-loop Floquet bundles (`analyze floquet`), blocking orbit/assessed/stable gates.
 - `src/pear_sim/analysis/loop_gain.py` and `src/pear_sim/evidence/loop_gain.py`: loop gain measured by injection on the switching model (`analyze loop-gain`); experimental.
 - `src/pear_sim/analysis/losses_thermal.py`: post-processed device losses, Foster junction temperatures, optional self-consistent Tj.
+- `src/pear_sim/devices/card_compiler.py`: `pear-sim card build` — device-evidence document to a validated `device_cards` entry with checks and confidence; does not read PDFs.
 - `src/pear_sim/analysis/core_losses.py`: post-processed iGSE core loss from a declared material card.
 - `src/pear_sim/analysis/switching_transitions.py`: post-processed dead-time Coss swing and loop overshoot.
 - `src/pear_sim/spec/waveforms.py`: source waveforms, their breakpoints and exact one-sided values.
@@ -79,6 +80,7 @@ files keep it.
   `schema/cross-platform-evidence.schema.json`: normative canonical-buck numerical and cross-platform evidence structures.
 - `schema/boost-boundary-evidence.schema.json`: closed canonical-boost evidence structures.
 - `schema/inverting-buck-boost-boundary-evidence.schema.json`: closed exact canonical inverting-buck-boost evidence structures.
+- `schema/device-evidence.schema.json`: input of `pear-sim card build` (`pear-sim/device-evidence/v0.1`).
 - `schema/compare-profile.schema.json` and `schema/run-comparison.schema.json`: verified-run comparison input and evidence structures.
 - `schema/parameter-sweep-request.schema.json`, `schema/parameter-sweep-summary.schema.json`, and `schema/parameter-sweep-evidence.schema.json`: bounded one-dimensional experiment structures.
 - `docs/model-format.md`: current human-readable model contract.
