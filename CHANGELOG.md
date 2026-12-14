@@ -7,7 +7,7 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
-## [0.3.1] - 2026-12-14
+## [0.4.0] - 2026-12-14
 
 Adds an experimental device-card compiler and repairs the documentation, including the
 project page on PyPI. The simulation kernel and the results of existing commands are those
