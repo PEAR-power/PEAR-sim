@@ -7,6 +7,25 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
+Adds an experimental device-card compiler and repairs the documentation, including the
+project page on PyPI. The simulation kernel and the results of existing commands are those
+of 0.3.0; only the recorded package version, and with it `run_sha256`, differs. No
+migration is needed.
+
+### Fixed
+
+- The project page on PyPI: every link in `README.md` to a file of this repository, and the
+  report screenshot, was relative and therefore broken there. They are absolute now, and
+  `tests/test_packaging.py` refuses a relative one.
+- Documentation that described shipped features as missing or planned: closed-loop control
+  blocks (`docs/stability-analysis.md`), the Python API, the solver choices and `compare`
+  (`docs/architecture.md`), batch screening and global sensitivity
+  (`docs/component-roadmap.md`), and the diode limit, 64 rather than 16
+  (`docs/universality.md`). `docs/architecture.md` no longer announces `compile` and
+  `measure` commands that do not exist.
+
 ### Added
 
 - `pear-sim card build EVIDENCE --out DIR` compiles one `device_cards` entry from a
@@ -19,6 +38,10 @@ break the model format; every break carries a migration note).
   `electrothermal.device_card_from_evidence` (experimental); `parse_device_card` is now
   public in `pear_sim.spec.device_cards`. No existing output changes. See
   `docs/device-card-compiler.md` and `validation/device_cards/RESULTS.md`.
+- `README.md` describes the `run.json` of the `analyze stability` and `analyze loop-gain`
+  bundles. `docs/api.md` lists the remaining `pear_sim.api` functions and the analysis
+  error codes. `docs/README.md` links the batch, sensitivity, compiled-kernel and
+  validation pages.
 
 ## [0.3.0] - 2026-12-02
 

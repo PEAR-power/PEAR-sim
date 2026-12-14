@@ -235,12 +235,15 @@ Tie-breaking order is deterministic: event type, then the lexicographic element 
 
 ### 5.4. Integrators
 
-Planned hierarchy:
+Available through `analysis.transient.solver` (SciPy `solve_ivp` methods):
 
-- a reference DOPRI5 with step adaptation and dense output for non-stiff systems;
-- 5th-order Radau IIA for stiff systems;
-- DAE/BDF via SUNDIALS IDA as a fallback for models that cannot be safely reduced;
-- fixed-step as a later, separate path intended for real-time and code generation.
+- `dopri5`, the default: step adaptation and dense output for non-stiff systems;
+- `dop853`, higher order, for tight tolerances;
+- `radau` (5th-order Radau IIA) and `bdf`, for stiff systems.
+
+The optional compiled kernel ports `dopri5` only ([rust-core.md](rust-core.md)). Not
+implemented: a DAE solver for models that cannot be reduced to state space, and a
+fixed-step path.
 
 Breakpoints known in advance are hard step boundaries. State-dependent events are located with bracketed bisection/Brent. After a model change a multistep DAE solver must be reinitialized with consistent initial conditions.
 
@@ -285,7 +288,7 @@ Embedded ngspice linking is not part of the initial plan because of heterogeneou
 
 ### 8.1. CLI
 
-The CLI is the automation contract and should work without an active server. The current `v0.1` contract covers:
+The CLI is the automation contract and should work without an active server. The core of the contract:
 
 ```text
 pear-sim catalog --json
@@ -293,27 +296,24 @@ pear-sim lint model.yaml --json
 pear-sim simulate model.yaml --out run/ --json
 ```
 
-Once the transient is stabilized, separate commands are planned:
-
-```text
-pear-sim compile model.yaml --out compiled/
-pear-sim measure run/ --metric mean:vout --window 4ms:5ms
-pear-sim compare run-a/ run-b/ --profile tolerances.yaml
-```
+`pear-sim --help` lists every command (analyses, sweeps, batch screening, sensitivity,
+run comparison, reports, reviews).
 
 In `--json` mode stdout contains a single machine-readable document. Logs go to stderr. The interface does not open windows or a browser.
 
 ### 8.2. Python
 
-The target public Python API is a thin layer over the same contract. The ergonomic facade below is a planned contract; the early alpha currently exposes only the lower-level `load_model` and `HybridSimulator`:
+The public Python API, `pear_sim.api`, is a thin typed layer over the same contract:
 
 ```python
-model = pear_sim.load("buck.yaml")
-result = pear_sim.simulate(model, analysis="tran", overrides={"duty": 0.45})
-summary = result.measure("mean", probe="vout", window=(4e-3, 5e-3))
+import pear_sim.api as api
+
+model = api.load("buck.yaml", overrides={"duty": "45 %"})
+bundle = api.simulate(model, "runs/buck")
+metrics = bundle.metrics()
 ```
 
-After the kernel migration, the call may switch from the Python implementation to a C++ binding without changing the model or the logical result types.
+Its verbs, return types and error codes are listed in [api.md](api.md).
 
 ### 8.3. MCP
 
@@ -373,7 +373,8 @@ The validation gates are described in [validation-plan.md](validation-plan.md).
 
 A current `v0.1` run produces:
 
-- `run.json`: the input file hash, version, solver settings and statistics;
+- `run.json`: the source, physics-model, request and run hashes, version, backend, platform,
+  solver settings and statistics;
 - `model.resolved.json`: a portable SI snapshot, conventions and IC provenance;
 - `waveforms.csv`: the requested voltages and currents on an explicit output grid;
 - `events.jsonl`: events and mode changes;
@@ -385,9 +386,10 @@ A current `v0.1` run produces:
   recognized canonical buck/boost/inverting buck-boost;
 - `warnings.json`, `summary.json` and the artifact hash manifest.
 
-A columnar `waveforms.arrow` and an external backend's `stderr.log` are planned artifact extensions.
+The `analyze stability` and `analyze loop-gain` bundles carry a `run.json` of their own
+schema, `pear-sim/analysis-run/v0.1` ([stability-analysis.md](stability-analysis.md)).
 
-The target manifest will also record the canonical model hash, platform, backend, seed and resource hashes. A content-addressed cache is planned after the canonicalization described in the format contract is implemented.
+Not implemented: a columnar waveform file and a content-addressed run cache.
 
 ## 10. Validation
 

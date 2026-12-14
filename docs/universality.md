@@ -9,7 +9,7 @@ without losing the evidence DNA? This note records the architectural direction.
 The kernel is **already universal in shape, narrow in reach**. It does *not*
 hard-code three topologies: `core/circuit.py` compiles **any** circuit graph
 over the supported component set via MNA, then searches diode/switch
-configurations (active-set, ≤16 diodes) and hybrid-integrates with event
+configurations (active-set, ≤64 diodes) and hybrid-integrates with event
 localization. The three canonical topologies (buck/boost/inverting) are
 **validation oracles**, not kernel boundaries.
 
@@ -25,7 +25,8 @@ Current reach limits:
   do not.
 - **Singularity handling** (`core/circuit.py`): at most **one** constrained
   inductor per mode; capacitor loops and general inductor cutsets are rejected
-  with `TopologyError`. This is the honest version of what general-purpose
+  with `TopologyError` (opt-in and experimental: `impulsive_events: conserve` lets a
+  switch-closed capacitor loop or a switch-opened inductor node take a conserving jump). This is the honest version of what general-purpose
   simulators solve with full index reduction + consistent initialization.
 
 ## The three walls to widen (in priority order)
@@ -60,7 +61,11 @@ code path through the solver.** Unlock order by value:
 
 Working with a system-level simulator is 90% *analyses*, not waveform staring:
 periodic steady state, loop gain/Bode with margins, sweeps. Control blocks are
-tracked separately.
+tracked separately. Since this note was written, steady state by shooting, loop gain
+with margins, closed-loop Floquet analysis, sweeps, batch screening and global
+sensitivity have shipped. `pear-sim capabilities` states the status of the analyses it
+registers; batch screening and sensitivity have no entry there, and their limits are in
+[batch.md](batch.md) and [sensitivity.md](sensitivity.md).
 
 ## What we deliberately do NOT copy
 

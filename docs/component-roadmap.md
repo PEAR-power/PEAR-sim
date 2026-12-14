@@ -132,14 +132,16 @@ The MVP needs only enough control behavior to drive deterministic switching. A b
 | Periodic steady state | Later | Converter benchmarks with convergence and failure reporting |
 | Small-signal/AC | Later | Linear circuits first, then an explicitly defined switched-system method |
 | Fourier/RMS/THD post-processing | Later | PEARSim implements a bounded opt-in event-aligned Fourier/THD observation with stored window, bandwidth, fundamental, and normalization; general post-processing remains Later |
-| Sensitivity/optimization | Deferred | External tools should consume the stable CLI before native optimization is considered |
+| Global sensitivity and batch screening | Next | Exist: `pear-sim sensitivity` (Morris, Sobol) and `pear-sim batch` (sample, rank, re-run the finalists); the winner is the best of the sample, not an optimum |
+| Native optimizer | Deferred | External tools should consume the stable CLI before native optimization is considered |
 
 PEARSim implements a bounded subset of the parameter-sweep target: one existing model
 parameter, one to 64 request-ordered points, retained per-point runs and failures,
 exact metric projections, and optional expectations evaluation. It is not a
 multidimensional batch system, optimizer, ranking engine, or inferred parameter
-envelope. Without expectations, execution may pass while acceptance remains
-explicitly `not_run`.
+envelope; multi-parameter screening and ranking is the separate `batch` command
+([batch.md](batch.md)). Without expectations, execution may pass while acceptance
+remains explicitly `not_run`.
 
 ## Thermal and loss modeling
 

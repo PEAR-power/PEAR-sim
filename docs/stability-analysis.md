@@ -20,11 +20,13 @@ Status: experimental (early alpha). Two capabilities, one retained bundle:
 
 ## Claim boundary (read before trusting a margin)
 
-- The kernel has no closed-loop control blocks yet. Margins attest a
+- `analyze stability` does not close the loop. Margins attest a
   *declared* design: "with this compensator and sensor gain, the averaged
   model of this exact converter has PM/GM of at least X". They are not a
   closed-loop simulation, not a guarantee outside the averaged model's
   validity, and meaningless above `f_sw/10` (recorded as `validity_max_hz`).
+  For a control law that is part of the model (the signal-block layer), use
+  `analyze floquet` and `analyze loop-gain`, described below.
 - A digitally sampled controller (`sampled_pi_pwm` updates once per period)
   adds ZOH + computation-delay phase lag the continuous analysis cannot see —
   up to `180 deg * f/f_update` from the ZOH alone. Declare it via the
