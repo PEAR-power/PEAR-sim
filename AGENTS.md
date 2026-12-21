@@ -68,6 +68,7 @@ files keep it.
 - `src/pear_sim/analysis/loop_gain.py` and `src/pear_sim/evidence/loop_gain.py`: loop gain measured by injection on the switching model (`analyze loop-gain`); experimental.
 - `src/pear_sim/analysis/losses_thermal.py`: post-processed device losses, Foster junction temperatures, optional self-consistent Tj.
 - `src/pear_sim/devices/card_compiler.py`: `pear-sim card build` — device-evidence document to a validated `device_cards` entry with checks and confidence; does not read PDFs.
+- `src/pear_sim/formal/`: formal verification of DC-DC converters (library only, experimental): hybrid automata (`automaton.py`, `converters.py`), executor (`execution.py`), zonotope reachability with outward rounding (`intervals.py`, `zonotope.py`, `reach.py`), band verdicts (`verify.py`), trajectory closeness (`conformance.py`), ready cases (`cases.py`). A `proved` verdict is a statement about the automaton; see `docs/formal-verification.md`.
 - `src/pear_sim/analysis/core_losses.py`: post-processed iGSE core loss from a declared material card.
 - `src/pear_sim/analysis/switching_transitions.py`: post-processed dead-time Coss swing and loop overshoot.
 - `src/pear_sim/spec/waveforms.py`: source waveforms, their breakpoints and exact one-sided values.

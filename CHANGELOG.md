@@ -7,6 +7,23 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
+### Added
+
+- `pear_sim.formal`: formal verification of DC-DC converters by reachability analysis, after
+  Beg, Abbas, Johnson and Davoudi, "Model Validation and Formal Verification of PWM DC-DC
+  Converters" (IEEE TCAS-I), with an engine of its own (zonotopes, interval matrix
+  exponentials with outward rounding, exact rational switching times) instead of SpaceEx.
+  Hybrid-automaton models of the buck, boost and buck-boost under open-loop PWM, hysteresis
+  and pulse-frequency control; `verify_converter` returns `proved` (until a horizon, or for
+  all time when a fixed point is found), `falsified` (a replayable simulation) or
+  `not_proved`; `conformance.closeness` measures how far two sampled hybrid trajectories
+  are apart. Six ready-to-run cases, among them the paper's two case studies under stated
+  assumptions. Python library only: no CLI command, no MCP tool, no change to any existing
+  output. New capability `verification.formal.band_reachability` (experimental). The
+  enclosure argument is written out and tested, not machine-checked; open-loop boost and
+  buck-boost are proved only for tolerances of a few tenths of a percent. See
+  `docs/formal-verification.md`.
+
 ## [0.4.0] - 2026-12-14
 
 Adds an experimental device-card compiler and repairs the documentation, including the

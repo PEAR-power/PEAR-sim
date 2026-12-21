@@ -160,3 +160,12 @@ def test_capability_lookup_rejects_invalid_or_unbounded_identifier() -> None:
         assert "256-character" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("Expected ValueError for an unbounded capability ID")
+
+
+def test_formal_verification_is_experimental_and_states_its_trust_base() -> None:
+    capability = get_capability("verification.formal.band_reachability")
+    assert capability["status"] == "experimental"
+    assert "NOT machine-checked" in capability["statement"]
+    assert "AUTOMATON" in capability["statement"]
+    assert "no validation against hardware" in capability["evidence"]
+    assert "no CLI command or MCP tool" in capability["scope"]

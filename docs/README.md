@@ -23,6 +23,8 @@ Evidence and validation:
 - [Benchmark harness](benchmark-harness.md), [numerical evidence](m2-numerical-evidence.md),
   [agent evidence](m2-agent-evidence.md), [boost boundary evidence](m2-boost-boundary-evidence.md),
   [three-phase SPWM](m3-spwm.md), [complementary PWM](m3-complementary-pwm.md).
+- [Formal verification](formal-verification.md) — reachability proofs of voltage-band requirements for
+  buck, boost and buck-boost automata (experimental, library only).
 - [Oracle records](../validation/oracle-records/README.md),
   [switching-transition validation](../validation/switching_transitions/README.md),
   [agent evaluation](../evals/mcp/README.md).

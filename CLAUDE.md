@@ -42,6 +42,9 @@ src/pear_sim/
   topology/    declarative topology library + comparison
   oracle/      second-engine adapter (motulator, machine models); the ngspice
                comparison lives in tests/test_ngspice_oracle.py
+  formal/      formal verification of DC-DC converters (library only, experimental):
+               hybrid automata, zonotope reachability with outward rounding, band
+               verdicts (proved / falsified / not_proved), trajectory closeness
   errors.py, limits.py, _jsonutil.py at the root
 
 rust/pear-sim-core/  optional compiled kernel (Rust + PyO3): RK45 segment integration

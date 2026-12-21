@@ -1312,6 +1312,42 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
         ),
         "evidence": ["canonical inverting buck-boost evidence contract"],
     },
+    {
+        "id": "verification.formal.band_reachability",
+        "status": "experimental",
+        "scope": (
+            "pear_sim.formal (Python library; no CLI command or MCP tool): hybrid-automaton "
+            "models of the ideal buck, boost and buck-boost with series resistances (states "
+            "i_L, v_C; open-loop PWM, hysteresis and pulse-frequency control), zonotope "
+            "reachability with parameter ranges, band requirements on one state, and the "
+            "closeness measure of two sampled hybrid trajectories"
+        ),
+        "statement": (
+            "A 'proved' verdict states that every execution of the AUTOMATON from the "
+            "initial set satisfies the band, for parameters that may vary in time inside "
+            "their ranges, until t_end or (fixed point) for all time. It rests on an "
+            "enclosure argument with outward rounding that is written out and tested but "
+            "NOT machine-checked, and it says nothing about a circuit the automaton does "
+            "not describe. 'not_proved' is not a violation: the analysis over-approximates "
+            "and is inconclusive for weakly damped open-loop converters with tolerances "
+            "above a few tenths of a percent. 'falsified' rests on a floating-point "
+            "simulation. Compensator states, capacitor ESR and constant-parameter "
+            "semantics are not covered."
+        ),
+        "evidence": [
+            "VERIFICATION: converter matrices equal to the circuit compiler's and to the "
+            "source paper's appendix; executions equal to solver waveforms in CCM and DCM "
+            "(tests/test_formal_models.py)",
+            "VERIFICATION: set operations and flow steps against exact rational arithmetic, "
+            "closed forms and sampled solutions with time-varying parameters; simulated "
+            "executions lie in the computed segments in nine scenarios; mutation checks "
+            "(tests/test_formal_sets.py, tests/test_formal_reach.py)",
+            "six band requirements proved for all time, including the two case studies of "
+            "Beg, Abbas, Johnson and Davoudi (IEEE TCAS-I) under stated assumptions "
+            "(tests/test_formal_verify.py, docs/formal-verification.md)",
+            "no validation against hardware",
+        ],
+    },
 )
 
 
