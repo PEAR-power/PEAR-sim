@@ -23,6 +23,19 @@ break the model format; every break carries a migration note).
   enclosure argument is written out and tested, not machine-checked; open-loop boost and
   buck-boost are proved only for tolerances of a few tenths of a percent. See
   `docs/formal-verification.md`.
+- `pear_sim.formal`: component tolerances as constants. The automaton builders and the
+  ready cases take `constant=True` (or the names of the parameters that are constant): each
+  parameter then keeps one unknown value for the whole execution instead of moving inside
+  its range. The matrix entries become affine forms in shared parameters
+  (`pear_sim.formal.affine`), reach sets become families of slices, one per parameter
+  vector (`zonotope.ParametricZonotope`), and a verdict reports `parameter_semantics`
+  `constant` or `mixed`. `ReachResult.covers` takes the parameter vector of an execution,
+  `execution.simulate` takes `delta`, and `converters.parameter_vector` maps component
+  values to it. Measured on the ready cases: the open-loop buck is proved for +-5 % (+-2 %
+  when the parameters may vary), the hysteretic buck for +-7 % (+-5 %), the pulse-frequency
+  boost and buck-boost for +-10 % (+-5 %), the open-loop PWM boost for +-0.4 % (+-0.1 %)
+  and buck-boost for +-0.5 % (+-0.2 %). Defaults are unchanged (`constant=False`), so no
+  earlier result changes.
 
 ## [0.4.0] - 2026-12-14
 

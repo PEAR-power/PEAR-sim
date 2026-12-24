@@ -44,7 +44,8 @@ src/pear_sim/
                comparison lives in tests/test_ngspice_oracle.py
   formal/      formal verification of DC-DC converters (library only, experimental):
                hybrid automata, zonotope reachability with outward rounding, band
-               verdicts (proved / falsified / not_proved), trajectory closeness
+               verdicts (proved / falsified / not_proved), trajectory closeness;
+               parameter ranges free to vary in time or constant (`constant=`)
   errors.py, limits.py, _jsonutil.py at the root
 
 rust/pear-sim-core/  optional compiled kernel (Rust + PyO3): RK45 segment integration

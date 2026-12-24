@@ -23,7 +23,7 @@ What is here, against the paper:
 | Conformance degree of two hybrid trajectories (Definitions 3.2, 3.3) | `conformance.closeness`, `conformance.conformance_degree` |
 | Parameter variation as interval matrices; reachable set; band requirement after a start-up time (Sections IV to VI) | `reach.reach`, `verify.verify_band`, `verify.verify_converter` |
 | The two case studies (Section VI) | `cases.open_loop_buck`, `cases.hysteretic_buck` |
-| — | boost and buck-boost (same three topologies), pulse-frequency control, a fixed-point argument for unbounded time, a falsification search, parameter-range splitting |
+| — | boost and buck-boost (same three topologies), pulse-frequency control, a fixed-point argument for unbounded time, a falsification search, parameter-range splitting, component tolerances as constants (`constant=True`) |
 
 ## Use
 
@@ -62,6 +62,20 @@ verdict = verify_converter(
 A parameter is a number or a `(low, high)` range. The states are `(i_L, v_C)`; for the
 buck-boost `v_C` is the magnitude of the (negative) output voltage.
 
+By default a parameter may move inside its range while the converter runs. A component
+tolerance does not do that: the inductor has one value, unknown but fixed. `constant=True`
+states this, and the analysis then proves far wider ranges (see "Constant parameters"):
+
+```python
+case = hysteretic_buck(tolerance=0.07, constant=True)   # +-7 %, each value fixed in time
+verdict = case.verify(falsify_runs=4)
+print(verdict.status, verdict.scope, verdict.parameter_semantics, verdict.bounds)
+# proved all_time constant (11.56, 14.90)
+
+automaton = pwm_automaton("boost", parameters, duty=0.4, period=1 / 50e3,
+                          constant=("inductance", "capacitance"))   # the rest may vary
+```
+
 ## What a verdict says
 
 | `status` | Meaning | Rests on |
@@ -73,12 +87,21 @@ buck-boost `v_C` is the magnitude of the (negative) output voltage.
 `parameter_semantics` says which parameter behaviour a proof covers:
 
 - `time_varying`: each parameter may take any value in its range and may change with time.
-  This is what one reachability run proves. It includes every constant value, and it is
-  more than a tolerance analysis needs, which costs precision (see Limits).
+  This is what a reachability run on an automaton built without `constant` proves. It
+  includes every constant value, and it is more than a tolerance analysis needs, which
+  costs precision (see Limits).
 - `within_one_part`: after `split={"inductance": 2, ...}` each sub-range is analysed
   separately; the proof covers parameters that stay inside one sub-range, which again
   includes every constant value.
-- `constant`: only on a `falsified` verdict whose counterexample has constant parameters.
+- `constant`: every parameter keeps one value for all time, anywhere in its range. This is
+  what an automaton built with `constant=True` states, with or without `split` (a constant
+  value lies in one of the sub-ranges). It is also the label of a `falsified` verdict whose
+  counterexample has constant parameters. A `constant` proof says nothing about a
+  parameter that drifts or is modulated: a supply with ripple, or a load that steps, needs
+  `time_varying` for that parameter.
+- `mixed`: the parameters named in `constant=(...)` keep one value; the others vary in
+  time (inside one sub-range when the analysis was split). `automaton.symbols` and
+  `automaton.time_varying` list which is which.
 
 An `inconclusive` reachability run (resource limit reached, or the computed set grew past
 `ReachOptions.max_magnitude`) always gives `not_proved`.
@@ -118,6 +141,17 @@ docstrings of `reach.py`, `zonotope.py` and `intervals.py`):
 6. **Unbounded time.** When a set entering a mode is contained in a set that entered the
    same mode earlier (same clock phase), everything it can do has been explored already.
    Once every pending set is dropped this way, the segments cover all future time.
+7. **Constant parameters.** With `constant=True` each matrix entry is an affine expression
+   `mid + sum_k c_k delta_k + rem` in parameters `delta_k` in `[-1, 1]` that are the same in
+   every mode and at every time (`affine.py`); a product of two parameters, such as
+   `Vin / L`, gets a parameter of its own, which only enlarges what is covered. A set is
+   then a family of slices, one for each `delta`: `c + G xi + H delta`. A flow step moves
+   the part of the solution that is linear in `delta` into `H`, using the derivative of the
+   matrix exponential with respect to each parameter, and bounds everything of higher order
+   by a box that is added for every `delta` alike. The claim is correspondingly stronger:
+   for every `delta`, the executions with these parameter values stay in the slices for that
+   `delta` (`ReachResult.covers(..., delta=...)`), and the fixed point compares slice with
+   slice.
 
 ## What the proof does not rest on, and what it does
 
@@ -140,6 +174,7 @@ Evidence in the test-suite:
 | `tests/test_formal_models.py` | converter matrices equal to those the PEARSim circuit compiler derives from a netlist (buck, boost, buck-boost) and to the paper's appendix; automaton executions equal to PEARSim solver waveforms in continuous and discontinuous conduction |
 | `tests/test_formal_reach.py` | flow steps contain SciPy solutions with time-varying parameters; in nine scenarios every sampled state of simulated executions (constant and switching parameters) lies in a segment; the same check fails when a term of the enclosure is removed; tightness for exact data; fail-closed behaviour |
 | `tests/test_formal_verify.py` | the six cases below are proved for all time and agree with long simulations; `not_proved` and `falsified` are told apart; counterexamples replay bit for bit |
+| `tests/test_formal_constant.py` | constant parameters: the affine coefficient forms against the circuit matrices of sampled component values; step maps against SciPy exponentials for sampled parameter vectors; flow steps, the cut with a switching surface and the enclosure of several sets slice by slice; in six scenarios every sampled state lies in the slice of its own parameter vector; the check fails when the first-order term is dropped, when the dependence is mirrored and when it is carried through a switching surface unchanged; verdict labels |
 | `tests/test_formal_conformance.py` | the closeness measure against closed forms and a brute-force evaluation of the definition; the automaton against the PEARSim solver, and against a circuit with a 20 % larger inductor |
 
 ## The paper's case studies
@@ -172,24 +207,79 @@ The start-up of `pwm_boost` passes through discontinuous conduction, so the proo
 all three topologies. Discontinuous steady states of the PWM boost and buck-boost are
 analysed over a bounded time in `tests/test_formal_reach.py`.
 
+## Constant parameters
+
+The tables above let every parameter move inside its range while the converter runs. With
+`constant=True` (each case constructor and each automaton builder takes it) every parameter
+keeps one unknown value. The same engine then reaches further, measured on the same cases
+and requirements, from the same start states:
+
+| Case | Free to vary: proved up to | Constant: proved up to | Constant, next value tried |
+|---|---|---|---|
+| `open_loop_buck` | +-2 % | +-5 %: [43.87, 53.11] V | +-7 %: fixed point, but [41.74, 55.21] V leaves the band by 0.21 V (`not_proved`) |
+| `hysteretic_buck` | +-5 % | +-7 %: [11.56, 14.90] V | +-10 %: fixed point, [11.52, 17.52] V (`not_proved`) |
+| `pwm_boost` | +-0.1 % | +-0.4 %: [19.29, 20.34] V | +-0.5 %: inconclusive |
+| `pwm_buck_boost` | +-0.2 % | +-0.5 %: [22.83, 24.14] V | +-0.7 %: inconclusive |
+| `pulse_frequency_boost` | +-5 % | +-10 %: [23.85, 24.15] V | +-15 %: inconclusive |
+| `pulse_frequency_buck_boost` | +-5 % | +-10 %: [14.93, 15.11] V | +-20 %: inconclusive |
+
+At equal tolerance the enclosure is tighter as well: for `open_loop_buck` at +-1 % the
+inductor current is enclosed in [4.33, 5.38] A instead of [2.89, 6.82] A, and the capacitor
+voltage in [47.13, 49.89] V instead of [45.79, 51.24] V.
+
+The defaults of the case constructors are unchanged (`constant=False`), so the results of
+the earlier sections are reproduced as they are.
+
+What `constant` assumes, and what it does not cover: a value that is fixed for the whole
+execution. Temperature drift, ageing during the run, supply ripple and load steps are
+variations in time; state those parameters as time-varying
+(`constant=("inductance", "capacitance")` keeps only the named ones constant) or prove the
+requirement with `constant=False`.
+
 ## Limits
 
 These are measured on the cases above, and each of them makes the tool say `not_proved`,
 never `proved` wrongly.
 
-1. **Open-loop PWM with wide tolerances.** `pwm_boost` is inconclusive at +-0.3 %, from
-   start-up and from a box around its steady state. `pwm_buck_boost` is inconclusive at
-   +-0.5 % from start-up; from a box around its steady state +-0.5 % is proved and +-1 % is
-   inconclusive. Two causes combine. A weakly damped open-loop converter amplifies a disturbance at its resonance,
-   and time-varying parameters are such a disturbance. And each entry of the state matrix
-   is bounded separately, so a tolerance that in fact scales a small net voltage is
-   counted on each large term of it. The computed set then grows faster than the circuit
-   damps it. The over-damped paper buck tolerates +-2 %; converters whose control law
-   bounds the state (hysteresis, pulse-frequency) tolerate +-5 %. `split` narrows the
-   ranges at the cost of one analysis per combination of parts.
-2. **Constant tolerances are over-covered.** A proof for time-varying parameters is valid
-   for constant ones but is wider than needed. A constant-parameter analysis (parameters as
-   extra state dimensions) is not implemented.
+1. **Open-loop PWM with wide tolerances, parameters free to vary.** `pwm_boost` is
+   inconclusive at +-0.3 %, from start-up and from a box around its steady state.
+   `pwm_buck_boost` is inconclusive at +-0.5 % from start-up; from a box around its steady
+   state +-0.5 % is proved and +-1 % is inconclusive. Two causes combine. A weakly damped
+   open-loop converter amplifies a disturbance at its resonance, and time-varying
+   parameters are such a disturbance. And each entry of the state matrix is bounded
+   separately, so a tolerance that in fact scales a small net voltage is counted on each
+   large term of it. The computed set then grows faster than the circuit damps it. The
+   over-damped paper buck tolerates +-2 %; converters whose control law bounds the state
+   (hysteresis, pulse-frequency) tolerate +-5 %. `split` narrows the ranges at the cost of
+   one analysis per combination of parts.
+2. **Constant parameters: what still limits the tolerance.** Three effects, in the order
+   in which they matter on the cases above.
+   - *Discontinuous conduction under a clock.* The instant at which the inductor current
+     reaches zero depends on the parameters, but the analysis carries it as one time
+     interval for all parameter values. Each value then stays in the idle topology for a
+     time that is uncertain by the width of that interval, in every period, and this
+     uncertainty is no longer tied to the parameters. The start-up of `pwm_boost` passes
+     through discontinuous conduction for about ten periods; at +-1 % its enclosure agrees
+     with simulated parameter samples until then and starts to grow there, and from
+     +-0.5 % on the analysis is inconclusive. `pwm_buck_boost` is inconclusive from
+     +-0.7 % with the same sign, many sets merged at `i_L = 0`; its run was not analysed
+     further. From a box around its steady state (1.5 A to 1.8 A, 19.7 V to
+     19.9 V), where the current never reaches zero, `pwm_boost` reaches a fixed point at
+     +-2 % with v_C in [18.15, 21.57] V, inside its band, and at +-3 % with
+     [17.67, 21.99] V, which leaves the band; at +-5 % it is inconclusive. Hysteresis and
+     pulse-frequency control have no clock edge after the idle topology and are not
+     affected.
+   - *A set that straddles a boundary.* When some parameter values are in continuous and
+     others in discontinuous conduction at the same instant, the set is cut by the
+     invariant `i_L >= 0`, and a cut that removes part of a set gives up the dependence on
+     the parameters for what remains. The result stays valid and is as wide as for
+     parameters that vary.
+   - *Second order.* Each step adds, for all parameter values alike, a box for the terms
+     of second order in the tolerance. A weakly damped converter sums these boxes over
+     many periods.
+   Tracking the crossing time as a function of the parameters would remove the first
+   effect; it is not implemented. The values in "Constant parameters" are therefore limits
+   of this analysis, not of the converters.
 3. **Time labels** of the segments get loose in automata without a clock when the
    switching phase is uncertain; state bounds are not affected.
 4. **Two states.** The converter models have the states `(i_L, v_C)`. The set operations

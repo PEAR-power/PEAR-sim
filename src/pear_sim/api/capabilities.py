@@ -1319,20 +1319,24 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "pear_sim.formal (Python library; no CLI command or MCP tool): hybrid-automaton "
             "models of the ideal buck, boost and buck-boost with series resistances (states "
             "i_L, v_C; open-loop PWM, hysteresis and pulse-frequency control), zonotope "
-            "reachability with parameter ranges, band requirements on one state, and the "
-            "closeness measure of two sampled hybrid trajectories"
+            "reachability with parameter ranges (free to vary in time, or constant), band "
+            "requirements on one state, and the closeness measure of two sampled hybrid "
+            "trajectories"
         ),
         "statement": (
             "A 'proved' verdict states that every execution of the AUTOMATON from the "
-            "initial set satisfies the band, for parameters that may vary in time inside "
-            "their ranges, until t_end or (fixed point) for all time. It rests on an "
+            "initial set satisfies the band, until t_end or (fixed point) for all time, for "
+            "the parameter behaviour its parameter_semantics names: 'time_varying' (any "
+            "variation inside the ranges), 'constant' (each parameter keeps one value; "
+            "says nothing about drift, ripple or load steps) or 'mixed'. It rests on an "
             "enclosure argument with outward rounding that is written out and tested but "
             "NOT machine-checked, and it says nothing about a circuit the automaton does "
             "not describe. 'not_proved' is not a violation: the analysis over-approximates "
             "and is inconclusive for weakly damped open-loop converters with tolerances "
-            "above a few tenths of a percent. 'falsified' rests on a floating-point "
-            "simulation. Compensator states, capacitor ESR and constant-parameter "
-            "semantics are not covered."
+            "above a few tenths of a percent (boost, buck-boost; also with constant "
+            "parameters, whose start-up passes through discontinuous conduction). "
+            "'falsified' rests on a floating-point simulation. Compensator states and "
+            "capacitor ESR are not covered."
         ),
         "evidence": [
             "VERIFICATION: converter matrices equal to the circuit compiler's and to the "
@@ -1342,6 +1346,11 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "closed forms and sampled solutions with time-varying parameters; simulated "
             "executions lie in the computed segments in nine scenarios; mutation checks "
             "(tests/test_formal_sets.py, tests/test_formal_reach.py)",
+            "VERIFICATION: constant parameters: coefficient forms against the circuit "
+            "matrices of sampled component values; step maps, flow steps and switching-"
+            "surface cuts against sampled solutions, slice by slice; simulated executions "
+            "lie in the slice of their own parameter vector in six scenarios; mutation "
+            "checks (tests/test_formal_constant.py)",
             "six band requirements proved for all time, including the two case studies of "
             "Beg, Abbas, Johnson and Davoudi (IEEE TCAS-I) under stated assumptions "
             "(tests/test_formal_verify.py, docs/formal-verification.md)",
