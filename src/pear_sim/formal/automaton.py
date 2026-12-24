@@ -8,7 +8,12 @@ and Formal Verification of PWM DC-DC Converters" (Definition 2.1), narrowed to w
 a switching converter needs and what the reachability analysis handles soundly:
 
 * every mode has affine dynamics ``dx/dt = A x + b`` with ``A`` and ``b`` known up to
-  an entrywise radius (the interval matrices of the paper's Section IV);
+  an entrywise radius (the interval matrices of the paper's Section IV). Inside
+  that radius the coefficients may vary with time;
+* in addition ``A`` and ``b`` may depend linearly on parameters ``delta`` in
+  ``[-1, 1]^K`` that are unknown but constant in time and shared by all modes
+  (component tolerances): ``A = a_mid + sum_k delta_k a_par[k] + N(t)``,
+  ``|N(t)| <= a_rad``, and the same for ``b``;
 * invariants and guards are conjunctions of half-spaces ``normal . x <= offset``;
 * one clock ``tau`` (``d tau/dt = 1``). A mode may bound it (``tau <= clock_limit``);
   an edge either waits for the clock to reach that limit (``on_clock``) or carries a
@@ -91,8 +96,17 @@ def _array(values, shape: tuple[int, ...], what: str) -> np.ndarray:
 
 @dataclass(frozen=True, eq=False)
 class Mode:
-    """One circuit configuration: ``dx/dt = A x + b``, ``|A - a_mid| <= a_rad``,
-    ``|b - b_mid| <= b_rad`` entrywise."""
+    """One circuit configuration: ``dx/dt = A x + b`` with
+
+    ``A = a_mid + sum_k delta_k a_par[k] + N_a(t)``, ``|N_a(t)| <= a_rad`` entrywise,
+    ``b = b_mid + sum_k delta_k b_par[k] + N_b(t)``, ``|N_b(t)| <= b_rad``.
+
+    ``delta`` is constant in time, lies in ``[-1, 1]^K`` and is the same vector in
+    every mode of an automaton; ``N_a`` and ``N_b`` may vary with time. Without
+    ``a_par`` and ``b_par`` (``K = 0``) this is the interval model of the paper.
+    ``a_spread`` and ``b_spread`` (computed) bound the deviation of ``A`` and ``b``
+    from their midpoints for every ``delta`` and every time.
+    """
 
     name: str
     a_mid: np.ndarray
@@ -101,6 +115,8 @@ class Mode:
     b_rad: np.ndarray
     invariant: tuple[Halfspace, ...] = ()
     clock_limit: float | None = None
+    a_par: np.ndarray | None = None
+    b_par: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         a_mid = np.array(self.a_mid, dtype=float)
@@ -113,6 +129,27 @@ class Mode:
         object.__setattr__(self, "b_rad", _array(self.b_rad, (n,), "b_rad"))
         if np.any(self.a_rad < 0.0) or np.any(self.b_rad < 0.0):
             raise FormalModelError(f"Mode {self.name!r}: radii must be non-negative")
+        if (self.a_par is None) != (self.b_par is None):
+            raise FormalModelError(f"Mode {self.name!r}: a_par and b_par come together")
+        count = 0 if self.a_par is None else int(np.shape(self.a_par)[0])
+        a_par = np.zeros((0, n, n)) if self.a_par is None else self.a_par
+        b_par = np.zeros((0, n)) if self.b_par is None else self.b_par
+        object.__setattr__(self, "a_par", _array(a_par, (count, n, n), "a_par"))
+        object.__setattr__(self, "b_par", _array(b_par, (count, n), "b_par"))
+        # largest deviation of the coefficients from their midpoints, for every
+        # value of delta and every time
+        a_spread, b_spread = self.a_rad, self.b_rad
+        if count:
+            a_spread = np.nextafter(
+                (a_spread + np.sum(np.abs(self.a_par), axis=0)) * (1.0 + count * 2.0**-52), np.inf
+            )
+            b_spread = np.nextafter(
+                (b_spread + np.sum(np.abs(self.b_par), axis=0)) * (1.0 + count * 2.0**-52), np.inf
+            )
+            a_spread.setflags(write=False)
+            b_spread.setflags(write=False)
+        object.__setattr__(self, "a_spread", a_spread)
+        object.__setattr__(self, "b_spread", b_spread)
         for halfspace in self.invariant:
             if len(halfspace.normal) != n:
                 raise FormalModelError(f"Mode {self.name!r}: invariant dimension mismatch")
@@ -126,8 +163,25 @@ class Mode:
         return int(self.a_mid.shape[0])
 
     @property
+    def parameters(self) -> int:
+        """Number ``K`` of constant parameters."""
+
+        return int(self.a_par.shape[0])
+
+    @property
     def is_uncertain(self) -> bool:
-        return bool(np.any(self.a_rad > 0.0) or np.any(self.b_rad > 0.0))
+        return bool(np.any(self.a_spread > 0.0) or np.any(self.b_spread > 0.0))
+
+    def coefficients(self, delta: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """``A`` and ``b`` for one value of the constant parameters, with the
+        time-varying part at zero (floating point; for simulation, not for proofs)."""
+
+        if delta is None or not self.parameters:
+            return self.a_mid, self.b_mid
+        return (
+            self.a_mid + np.tensordot(delta, self.a_par, axes=1),
+            self.b_mid + np.tensordot(delta, self.b_par, axes=1),
+        )
 
 
 @dataclass(frozen=True, eq=False)
@@ -161,9 +215,17 @@ class HybridAutomaton:
     edges: tuple[Edge, ...]
     initial_mode: str
     notes: tuple[str, ...] = field(default=())
+    symbols: tuple[str, ...] = field(default=())
+    time_varying: tuple[str, ...] = field(default=())
 
     def __post_init__(self) -> None:
         n = len(self.state_names)
+        for mode in self.modes:
+            if mode.parameters != len(self.symbols):
+                raise FormalModelError(
+                    f"Mode {mode.name!r} has {mode.parameters} constant parameters, the "
+                    f"automaton names {len(self.symbols)}"
+                )
         names = [mode.name for mode in self.modes]
         if not self.modes or len(set(names)) != len(names):
             raise FormalModelError("Mode names must be unique and at least one mode is required")
@@ -216,6 +278,24 @@ class HybridAutomaton:
     @property
     def is_uncertain(self) -> bool:
         return any(mode.is_uncertain for mode in self.modes)
+
+    @property
+    def parameters(self) -> int:
+        """Number of constant parameters ``delta`` (``symbols`` names them)."""
+
+        return len(self.symbols)
+
+    @property
+    def parameter_semantics(self) -> str:
+        """What the uncertain coefficients may do: ``time_varying`` (interval
+        model: anything inside the radii at any time), ``constant`` (every
+        uncertain quantity is one of ``symbols``; the radii only hold rounding) or
+        ``mixed`` (``symbols`` are constant, the quantities named in
+        ``time_varying`` may vary)."""
+
+        if not self.symbols:
+            return "time_varying"
+        return "mixed" if self.time_varying else "constant"
 
     def mode_index(self, name: str) -> int:
         for index, mode in enumerate(self.modes):

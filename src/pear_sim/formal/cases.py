@@ -71,11 +71,12 @@ def _toleranced(tolerance: float, **nominal: float) -> ConverterParameters:
     )
 
 
-def _varying(tolerance: float) -> str:
-    return f"every parameter within +-{tolerance:.1%} of nominal, free to vary in time"
+def _ranges(tolerance: float, constant: bool) -> str:
+    how = "constant in time" if constant else "free to vary in time"
+    return f"every parameter within +-{tolerance:.1%} of nominal, {how}"
 
 
-def open_loop_buck(tolerance: float = 0.01) -> CaseStudy:
+def open_loop_buck(tolerance: float = 0.01, *, constant: bool = False) -> CaseStudy:
     """Open-loop PWM buck: ``v_C`` within 48 V +- 7 V from 25 ms on."""
 
     period = 1.0 / 60e3
@@ -87,7 +88,7 @@ def open_loop_buck(tolerance: float = 0.01) -> CaseStudy:
     return CaseStudy(
         "open_loop_buck",
         parameters,
-        lambda p: pwm_automaton("buck", p, duty=duty, period=period),
+        lambda p: pwm_automaton("buck", p, duty=duty, period=period, constant=constant),
         Zonotope.point(np.array([0.0, 0.0])),
         BandRequirement(state_index=1, lower=41.0, upper=55.0, after=0.025),
         ReachOptions(step=period, t_end=0.1, subsume_after=0.025),
@@ -97,13 +98,13 @@ def open_loop_buck(tolerance: float = 0.01) -> CaseStudy:
             "r_L = 1.7 ohm and r_S = 0.3 ohm (the paper's start-up plot shows no overshoot, "
             "which needs about 2 ohm in series)",
             f"duty = {duty} (gives 48 V with these resistances)",
-            _varying(tolerance),
+            _ranges(tolerance, constant),
             "start from i_L = 0, v_C = 0 at the beginning of an on-interval",
         ),
     )
 
 
-def hysteretic_buck(tolerance: float = 0.03) -> CaseStudy:
+def hysteretic_buck(tolerance: float = 0.03, *, constant: bool = False) -> CaseStudy:
     """Hysteresis-controlled buck: ``v_C`` within 12 V +- 3 V from 12 ms on."""
 
     band = 0.3
@@ -113,7 +114,7 @@ def hysteretic_buck(tolerance: float = 0.03) -> CaseStudy:
     return CaseStudy(
         "hysteretic_buck",
         parameters,
-        lambda p: hysteretic_buck_automaton(p, v_ref=12.0, band=band),
+        lambda p: hysteretic_buck_automaton(p, v_ref=12.0, band=band, constant=constant),
         Zonotope.point(np.array([0.0, 0.0])),
         BandRequirement(state_index=1, lower=9.0, upper=15.0, after=0.012),
         ReachOptions(step=2e-5, t_end=0.1, subsume_after=0.012),
@@ -122,13 +123,13 @@ def hysteretic_buck(tolerance: float = 0.03) -> CaseStudy:
         (
             "r_L = 0.8 ohm, r_S = 0 (matches the peak current of the paper's plot)",
             f"switching thresholds Vref +- {band} V",
-            _varying(tolerance),
+            _ranges(tolerance, constant),
             "start from i_L = 0, v_C = 0 with the switch on",
         ),
     )
 
 
-def pwm_boost(tolerance: float = 0.001) -> CaseStudy:
+def pwm_boost(tolerance: float = 0.001, *, constant: bool = False) -> CaseStudy:
     """Open-loop PWM boost, 12 V to 20 V: ``v_C`` within 20 V +- 2 V from 10 ms on."""
 
     period = 1.0 / 50e3
@@ -140,7 +141,7 @@ def pwm_boost(tolerance: float = 0.001) -> CaseStudy:
     return CaseStudy(
         "pwm_boost",
         parameters,
-        lambda p: pwm_automaton("boost", p, duty=duty, period=period),
+        lambda p: pwm_automaton("boost", p, duty=duty, period=period, constant=constant),
         Zonotope.point(np.array([0.0, 12.0])),
         BandRequirement(state_index=1, lower=18.0, upper=22.0, after=0.01),
         ReachOptions(step=period / 2.0, t_end=0.05, subsume_after=0.01),
@@ -149,13 +150,13 @@ def pwm_boost(tolerance: float = 0.001) -> CaseStudy:
         (
             "Vin = 12 V, L = 100 uH, C = 47 uF, R = 20 ohm, r_L = 50 mohm, r_S = 20 mohm",
             f"fs = 50 kHz, duty = {duty}",
-            _varying(tolerance),
+            _ranges(tolerance, constant),
             "start from i_L = 0 with the capacitor charged to the supply",
         ),
     )
 
 
-def pwm_buck_boost(tolerance: float = 0.002) -> CaseStudy:
+def pwm_buck_boost(tolerance: float = 0.002, *, constant: bool = False) -> CaseStudy:
     """Open-loop PWM buck-boost, 24 V in: ``v_C`` (output magnitude) within
     23.5 V +- 2.5 V from 20 ms on."""
 
@@ -168,7 +169,7 @@ def pwm_buck_boost(tolerance: float = 0.002) -> CaseStudy:
     return CaseStudy(
         "pwm_buck_boost",
         parameters,
-        lambda p: pwm_automaton("buck_boost", p, duty=duty, period=period),
+        lambda p: pwm_automaton("buck_boost", p, duty=duty, period=period, constant=constant),
         Zonotope.point(np.array([0.0, 0.0])),
         BandRequirement(state_index=1, lower=21.0, upper=26.0, after=0.02),
         ReachOptions(step=period / 4.0, t_end=0.1, subsume_after=0.02),
@@ -177,13 +178,13 @@ def pwm_buck_boost(tolerance: float = 0.002) -> CaseStudy:
         (
             "Vin = 24 V, L = 500 uH, C = 100 uF, R = 24 ohm, r_L = 100 mohm, r_S = 50 mohm",
             f"fs = 20 kHz, duty = {duty}",
-            _varying(tolerance),
+            _ranges(tolerance, constant),
             "start from i_L = 0, v_C = 0 at the beginning of an on-interval",
         ),
     )
 
 
-def _pulse_frequency(topology: str, v_low: float, tolerance: float) -> CaseStudy:
+def _pulse_frequency(topology: str, v_low: float, tolerance: float, constant: bool) -> CaseStudy:
     parameters = _toleranced(
         tolerance, vin=12.0, inductance=100e-6, capacitance=220e-6, load=100.0, r_inductor=0.05,
     )
@@ -191,7 +192,9 @@ def _pulse_frequency(topology: str, v_low: float, tolerance: float) -> CaseStudy
     return CaseStudy(
         f"pulse_frequency_{topology}",
         parameters,
-        lambda p: pulse_frequency_automaton(topology, p, v_low=v_low, i_peak=i_peak),
+        lambda p: pulse_frequency_automaton(
+            topology, p, v_low=v_low, i_peak=i_peak, constant=constant
+        ),
         Zonotope.point(np.array([0.0, v_low])),
         BandRequirement(state_index=1, lower=v_low - 0.5, upper=v_low + 0.5, after=0.002),
         ReachOptions(step=2e-6, t_end=0.05, subsume_after=0.002),
@@ -200,23 +203,23 @@ def _pulse_frequency(topology: str, v_low: float, tolerance: float) -> CaseStudy
         (
             "Vin = 12 V, L = 100 uH, C = 220 uF, R = 100 ohm, r_L = 50 mohm",
             f"a pulse starts when v_C falls to {v_low:g} V and the switch opens at {i_peak:g} A",
-            _varying(tolerance),
+            _ranges(tolerance, constant),
             f"start idle with the capacitor at {v_low:g} V",
         ),
     )
 
 
-def pulse_frequency_boost(tolerance: float = 0.05) -> CaseStudy:
+def pulse_frequency_boost(tolerance: float = 0.05, *, constant: bool = False) -> CaseStudy:
     """Boost with pulse-frequency control: ``v_C`` within 24 V +- 0.5 V from 2 ms on."""
 
-    return _pulse_frequency("boost", 24.0, tolerance)
+    return _pulse_frequency("boost", 24.0, tolerance, constant)
 
 
-def pulse_frequency_buck_boost(tolerance: float = 0.05) -> CaseStudy:
+def pulse_frequency_buck_boost(tolerance: float = 0.05, *, constant: bool = False) -> CaseStudy:
     """Buck-boost with pulse-frequency control: ``v_C`` (output magnitude) within
     15 V +- 0.5 V from 2 ms on."""
 
-    return _pulse_frequency("buck_boost", 15.0, tolerance)
+    return _pulse_frequency("buck_boost", 15.0, tolerance, constant)
 
 
 CASES: dict[str, Callable[..., CaseStudy]] = {

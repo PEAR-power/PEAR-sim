@@ -24,7 +24,8 @@ Executions (the semantics that is over-approximated)
 ----------------------------------------------------
 A state flows in mode ``q`` while it satisfies the invariant of ``q`` and the clock
 is at most the clock limit; parameters may take any value in their ranges and may
-vary with time. A state-guard edge may be taken whenever its guard holds; the
+vary with time, except those the automaton declares constant (below), which keep
+one value for the whole execution. A state-guard edge may be taken whenever its guard holds; the
 clock edge is taken when the clock reaches the limit. A state that enters a mode
 outside its invariant cannot flow there and can only leave through an edge whose
 guard it satisfies. Guards are treated as "may" transitions, so the result also
@@ -52,6 +53,47 @@ complement of an invariant half-space, a half-space cut otherwise). In an automa
 without a clock the pieces found along a flow are enclosed by one set
 (:func:`enclose`); with a clock each piece is followed separately, because the
 time at which it left decides how long it stays in the next mode.
+
+Constant parameters
+-------------------
+A mode may state part of its uncertainty as ``A = A0 + sum_k delta_k A_k + N(t)``
+(and the same for ``b``) with one vector ``delta`` in ``[-1, 1]^K`` for the whole
+execution and ``|N(t)| <= A_rad``. The sets are then
+:class:`~pear_sim.formal.zonotope.ParametricZonotope`: for every ``delta`` a slice
+``c + G xi + H delta`` that contains the states of the executions with that
+``delta``. With ``M(delta) = M0 + sum_k delta_k M_k`` the augmented matrix of the
+mode,
+
+    ``e^{M(delta) h} = e^{M0 h} + sum_k delta_k L_k + R(delta)``,
+
+where ``L_k`` is the upper right block of ``exp([[M0, M_k], [0, M0]] h)`` (the
+derivative of the exponential in the direction ``M_k``) and, entrywise, ``|R(delta)|
+<= e^{(P + D) h} - e^{P h} - L_P(D)`` with ``P = |M0|``, ``D = sum_k |M_k|``: every term
+of the series of the left side is dominated by the same term in ``P`` and ``D``, and
+the terms of order 0 and 1 in ``D`` are the ones taken out. The part of the end
+state that is linear in ``delta`` goes to ``H``. ``R``, the product of ``delta`` with
+the spread already in the set, ``N(t)`` and all rounding go to the free part as a
+box, i.e. as if they did not depend on ``delta``; that is valid and costs a term
+of second order in the tolerance at every step.
+
+Where the dependence on ``delta`` is kept, and where it is given up (the result is
+then a plain set holding the states of every ``delta``, which stays valid):
+
+* kept by flow steps, resets, and the cut with a switching surface
+  (:func:`crossing_slice`);
+* kept in part when several sets are enclosed by one (:func:`enclose`: one common
+  ``H``, the differences move to the free part);
+* given up by a half-space cut that removes part of the set — an invariant that
+  the set straddles, or a guard that is not a surface of the invariant;
+* not represented at all: the time at which a guard was crossed. It is one
+  interval for all ``delta``, although it is a function of ``delta``; a mode with a
+  clock limit that is entered through a guard is left after a time that is
+  uncertain by the width of that interval for every ``delta``.
+
+The fixed point compares slice with slice
+(:func:`~pear_sim.formal.zonotope.contains_for_every_parameter`): the executions
+of a dropped entry set with some ``delta`` are executions of the earlier set with
+the same ``delta``.
 
 Time and the clock
 ------------------
@@ -88,11 +130,17 @@ import numpy as np
 
 from pear_sim.formal.automaton import Edge, FormalModelError, Halfspace, HybridAutomaton, Mode
 from pear_sim.formal.intervals import UNIT_ROUNDOFF, expm_enclosure, gamma, round_up
-from pear_sim.formal.zonotope import Zonotope
+from pear_sim.formal.zonotope import (
+    ParametricZonotope,
+    Zonotope,
+    contains_for_every_parameter,
+    parametric_parts,
+)
 
 STATUSES = ("bounded", "fixed_point", "inconclusive")
 _ENCLOSURE_ROUNDS = 40
 _REFINE_ROUNDS = 4
+_REFINE_GRID = 64.0
 
 
 @dataclass(frozen=True)
@@ -222,12 +270,18 @@ class ReachResult:
         *,
         tolerance: float = 0.0,
         time_tolerance: float = 0.0,
+        delta: np.ndarray | None = None,
     ) -> bool:
         """Whether a segment of ``mode`` around ``time`` contains ``state``.
 
         This is the question a simulated execution asks of the result. The
         tolerances exist because the simulation itself carries rounding and
         integration error; they are absolute (per state unit and seconds).
+
+        With ``delta``, the constant parameters of that execution, the question is
+        the stronger one that the analysis answers internally: whether the slice
+        of a segment for this ``delta`` contains the state (segments whose
+        dependence on the parameters was given up are tested as before).
         """
 
         x = np.asarray(state, dtype=float)
@@ -243,10 +297,15 @@ class ReachResult:
             & np.all(self._lower <= x + tolerance, axis=1)
             & np.all(self._upper >= x - tolerance, axis=1)
         )
-        return any(
-            self.segments[index].region.contains_point(x, tolerance)
-            for index in np.flatnonzero(mask)
-        )
+        for index in np.flatnonzero(mask):
+            region = self.segments[index].region
+            if delta is not None and isinstance(region, ParametricZonotope):
+                shifted = x - region.sens @ np.asarray(delta, dtype=float)
+                if region.free.contains_point(shifted, tolerance):
+                    return True
+            elif region.contains_point(x, tolerance):
+                return True
+        return False
 
 
 # ---------------------------------------------------------------------- one flow step
@@ -259,27 +318,102 @@ class _StepMaps:
     g_mid: np.ndarray
     g_rad: np.ndarray
     psi: np.ndarray
+    # first-order dependence on the constant parameters; ``None`` when the step
+    # treats every uncertainty as time-varying
+    l_mid: np.ndarray | None = None  # (K, n, n + 1): d/d delta_k of [e^{Ah}, Gamma b]
+    lam: np.ndarray | None = None  # sum_k |l_mid[k]|, state block
+    lam_rad: np.ndarray | None = None  # sum_k of the enclosure radii, state block
+    lam_rad_offset: np.ndarray | None = None  # the same, offset column
+    r_state: np.ndarray | None = None  # bound of the second-order remainder
+    r_offset: np.ndarray | None = None
 
 
-def step_maps(mode: Mode, duration: float) -> _StepMaps:
-    """Enclosures of ``e^{A0 h}``, ``Γ b0 = ∫ e^{A0 s} ds b0`` and an upper bound of
-    ``∫ |e^{A0 s}| ds`` on ``[0, h]``."""
+def _sum_bounds(terms: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Lower and upper bound of the sum over the first axis of non-negative arrays."""
+
+    total = np.sum(terms, axis=0)
+    slack = terms.shape[0] * 2.0**-52
+    lower = np.maximum(np.nextafter(total * (1.0 - slack), -np.inf), 0.0)
+    return lower, np.nextafter(total * (1.0 + slack), np.inf)
+
+
+def step_maps(mode: Mode, duration: float, *, sensitivities: bool = True) -> _StepMaps:
+    """Enclosures for one step of length ``h`` in ``mode``.
+
+    Always: ``e^{A0 h}``, ``Γ b0 = ∫ e^{A0 s} ds b0`` and an upper bound ``psi`` of
+    ``∫ |e^{A s}| ds`` on ``[0, h]``.
+
+    For a mode with constant parameters, unless ``sensitivities`` is false: write
+    ``M(delta) = M0 + sum_k delta_k M_k`` for the augmented matrix ``[[A, b], [0, 0]]``.
+    Then ``e^{M(delta) h} = e^{M0 h} + sum_k delta_k L_k + R(delta)`` with
+
+    * ``L_k = ∫_0^h e^{M0 (h - s)} M_k e^{M0 s} ds``, the upper right block of
+      ``exp([[M0, M_k], [0, M0]] h)``;
+    * ``|R(delta)| <= e^{(P + D) h} - e^{P h} - L_P(D)`` entrywise, ``P = |M0|``,
+      ``D = sum_k |M_k|`` and ``L_P(D)`` the block above for ``P`` and ``D``: the
+      Dyson series of ``e^{(M0 + X) h}`` in ``X`` is dominated term by term by that
+      of ``e^{(P + D) h}``, whose terms of order zero and one are subtracted.
+    """
 
     n = mode.dimension
+    count = mode.parameters if sensitivities else 0
     augmented = np.zeros((n + 1, n + 1))
     augmented[:n, :n] = mode.a_mid
     augmented[:n, n] = mode.b_mid
     transition = expm_enclosure(augmented, duration)
+    largest = np.abs(mode.a_mid)
+    if count:
+        largest = _sum_bounds(np.concatenate([largest[None], np.abs(mode.a_par)]))[1]
     majorant = np.zeros((2 * n, 2 * n))
-    majorant[:n, :n] = np.abs(mode.a_mid)
+    majorant[:n, :n] = largest
     majorant[:n, n:] = np.eye(n)
     integral = expm_enclosure(majorant, duration)
-    return _StepMaps(
+    plain = (
         transition.mid[:n, :n],
         transition.rad[:n, :n],
         transition.mid[:n, n],
         transition.rad[:n, n],
         integral.upper()[:n, n:],
+    )
+    if not count:
+        return _StepMaps(*plain)
+
+    size = n + 1
+    variations = np.zeros((count, size, size))
+    variations[:, :n, :n] = mode.a_par
+    variations[:, :n, n] = mode.b_par
+    l_mid = np.zeros((count, n, size))
+    l_rad = np.zeros((count, n, size))
+    block = np.zeros((2 * size, 2 * size))
+    block[:size, :size] = augmented
+    block[size:, size:] = augmented
+    for k in range(count):
+        if not np.any(variations[k]):
+            continue
+        block[:size, size:] = variations[k]
+        enclosure = expm_enclosure(block, duration)
+        l_mid[k] = enclosure.mid[:n, size:]
+        l_rad[k] = enclosure.rad[:n, size:]
+
+    spread_lower, spread_upper = _sum_bounds(np.abs(variations))
+    magnitude = np.abs(augmented)
+    total = expm_enclosure(np.nextafter(magnitude + spread_upper, np.inf), duration).upper()
+    block[:size, :size] = magnitude
+    block[size:, size:] = magnitude
+    block[:size, size:] = spread_lower
+    lower = expm_enclosure(block, duration).lower()
+    remainder = np.nextafter(total - lower[:size, :size], np.inf)
+    remainder = np.nextafter(remainder - lower[:size, size:], np.inf)
+    remainder = np.maximum(remainder, 0.0)[:n]
+
+    return _StepMaps(
+        *plain,
+        l_mid=l_mid,
+        lam=_sum_bounds(np.abs(l_mid[:, :, :n]))[1],
+        lam_rad=_sum_bounds(l_rad[:, :, :n])[1],
+        lam_rad_offset=_sum_bounds(l_rad[:, :, n])[1],
+        r_state=remainder[:, :n],
+        r_offset=remainder[:, n],
     )
 
 
@@ -289,7 +423,7 @@ def derivative_box(mode: Mode, center: np.ndarray, radius: np.ndarray) -> tuple[
 
     magnitude = np.abs(center) + radius
     middle = mode.a_mid @ center + mode.b_mid
-    spread = np.abs(mode.a_mid) @ radius + mode.a_rad @ magnitude + mode.b_rad
+    spread = np.abs(mode.a_mid) @ radius + mode.a_spread @ magnitude + mode.b_spread
     rounding = gamma(mode.dimension + 2) * (np.abs(mode.a_mid) @ np.abs(center) + np.abs(mode.b_mid))
     return middle, round_up(spread + rounding)
 
@@ -328,7 +462,12 @@ def a_priori_box(
 @dataclass(frozen=True, eq=False)
 class Flow:
     """One flow step: sets containing every solution during the step (``tube``) and
-    at its end (``end``), and the box ``f_mid +- f_rad`` of every derivative on it."""
+    at its end (``end``), and the box ``f_mid +- f_rad`` of every derivative on it.
+
+    In a mode with constant parameters both sets may be
+    :class:`~pear_sim.formal.zonotope.ParametricZonotope`: for each parameter
+    vector, its slice contains the solutions for that vector.
+    """
 
     tube: Zonotope
     end: Zonotope
@@ -337,20 +476,56 @@ class Flow:
 
 
 def flow_step(mode: Mode, region: Zonotope, duration: float, maps: _StepMaps) -> Flow | None:
-    """Flow ``region`` for ``duration``; ``None`` when no a-priori box is found."""
+    """Flow ``region`` for ``duration``; ``None`` when no a-priori box is found.
+
+    With ``maps`` that carry parameter sensitivities and ``x(0) = c + G xi + H delta``:
+
+        ``x(h) = E0 c + g0 + E0 G xi + sum_k delta_k (E0 H_k + L_k [c; 1]) + rest``,
+
+    where ``rest`` collects ``sum_k delta_k L_k (G xi + H delta)`` (second order),
+    ``R(delta) [x(0); 1]``, the enclosure radii, rounding and the effect of the
+    time-varying part of the coefficients. ``rest`` is bounded by a box and does
+    not depend on ``delta`` in a known way. Without sensitivities every deviation
+    of the coefficients from their midpoints is treated as time-varying, which
+    covers constant parameters too.
+    """
 
     lower, upper = region.box()
     enclosure = a_priori_box(mode, lower, upper, duration)
     if enclosure is None:
         return None
     center, radius, f_mid, f_rad = enclosure
-    omega = round_up(mode.a_rad @ (np.abs(center) + radius) + mode.b_rad)
-    end = region.affine(maps.e_mid, maps.e_rad, maps.g_mid, maps.g_rad, round_up(maps.psi @ omega))
+    reach_magnitude = np.abs(center) + radius
+    free, sens = parametric_parts(region, mode.parameters)
+    if maps.l_mid is None:
+        omega = round_up(mode.a_spread @ reach_magnitude + mode.b_spread)
+        end = region.affine(maps.e_mid, maps.e_rad, maps.g_mid, maps.g_rad, round_up(maps.psi @ omega))
+    else:
+        n = mode.dimension
+        omega = round_up(mode.a_rad @ reach_magnitude + mode.b_rad)
+        magnitude = region.magnitude()
+        shift = np.einsum("kij,j->ik", maps.l_mid[:, :, :n], free.center) + maps.l_mid[:, :, n].T
+        new_sens = maps.e_mid @ sens + shift
+        rounding = gamma(2 * n + 3) * (
+            np.abs(maps.e_mid) @ np.sum(np.abs(sens), axis=1)
+            + maps.lam @ np.abs(free.center)
+            + np.sum(np.abs(maps.l_mid[:, :, n]), axis=0)
+        )
+        rest = (
+            (maps.e_rad + maps.lam_rad + maps.r_state) @ magnitude
+            + (maps.g_rad + maps.lam_rad_offset + maps.r_offset)
+            + maps.lam @ region.radius()
+            + maps.psi @ omega
+            + rounding
+        )
+        end = ParametricZonotope.of(
+            free.affine(maps.e_mid, None, maps.g_mid, None, round_up(rest)), new_sens
+        )
     drift = (0.5 * duration) * f_mid
     middle = region.center + drift
     slack = duration * f_rad + 4.0 * UNIT_ROUNDOFF * (np.abs(middle) + np.abs(drift))
-    tube = Zonotope(middle, np.hstack([region.generators, drift[:, None]])).add_box(round_up(slack))
-    return Flow(tube, end, f_mid, f_rad)
+    tube = Zonotope(middle, np.hstack([free.generators, drift[:, None]])).add_box(round_up(slack))
+    return Flow(ParametricZonotope.of(tube, sens), end, f_mid, f_rad)
 
 
 def crossing_window(
@@ -410,9 +585,7 @@ def _float_up(value: Fraction) -> float:
     return float(np.nextafter(result, np.inf)) if Fraction(result) < value else result
 
 
-def enclose(pieces: list[Zonotope]) -> Zonotope:
-    """One set containing all ``pieces``: the smaller of the two enclosures."""
-
+def _enclose_plain(pieces: list[Zonotope]) -> Zonotope:
     if len(pieces) == 1:
         return pieces[0]
     boxes = [piece.box() for piece in pieces]
@@ -420,6 +593,121 @@ def enclose(pieces: list[Zonotope]) -> Zonotope:
         np.min([low for low, _high in boxes], axis=0), np.max([high for _low, high in boxes], axis=0)
     )
     return min((Zonotope.hull(pieces), Zonotope.cover(pieces), box), key=Zonotope.measure)
+
+
+def enclose(pieces: list[Zonotope]) -> Zonotope:
+    """One set containing all ``pieces``: the smallest of three enclosures.
+
+    Pieces that depend on constant parameters keep one common dependence ``H``:
+    a piece ``free_i + H_i delta`` is ``(free_i + (H_i - H) delta) + H delta``, so the
+    plain enclosure of the sets ``free_i ⊕ (H_i - H) [-1, 1]^K`` is a free part that
+    holds, for every ``delta``, the slice of every piece. ``H`` is the dependence of
+    one of the pieces, or none: the choice that leaves the smallest free part.
+    """
+
+    if len(pieces) == 1:
+        return pieces[0]
+    count = next(
+        (piece.sens.shape[1] for piece in pieces if isinstance(piece, ParametricZonotope)), 0
+    )
+    if not count:
+        return _enclose_plain(pieces)
+    parts = [parametric_parts(piece, count) for piece in pieces]
+    boxes = [piece.box() for piece in pieces]
+    extent = np.max([high for _low, high in boxes], axis=0) - np.min(
+        [low for low, _high in boxes], axis=0
+    )
+    extent = np.where(extent > 0.0, extent, 1.0)
+    candidates: list[np.ndarray] = [np.zeros_like(parts[0][1])]
+    for _free, sens in parts:
+        if not any(np.array_equal(sens, known) for known in candidates):
+            candidates.append(sens)
+    best: tuple[float, Zonotope, np.ndarray] | None = None
+    for base in candidates:
+        widened = []
+        for free, sens in parts:
+            difference = sens - base
+            if np.any(difference):
+                rounding = round_up(2.0 * UNIT_ROUNDOFF * np.sum(np.abs(difference), axis=1))
+                free = Zonotope(free.center, np.hstack([free.generators, difference])).add_box(
+                    rounding
+                )
+            widened.append(free)
+        merged = _enclose_plain(widened)
+        cost = float(np.sum(merged.radius() / extent))
+        if best is None or cost < best[0]:
+            best = (cost, merged, base)
+    assert best is not None
+    return ParametricZonotope.of(best[1], best[2])
+
+
+def crossing_slice(
+    tube: Zonotope, normal: np.ndarray, offset: float, direction: np.ndarray
+) -> Zonotope | None:
+    """States of ``tube`` on the surface ``normal . x == offset``; ``None`` when there
+    are certainly none. For a tube that depends on constant parameters the result
+    still does.
+
+    Write a state of the tube as ``y + H delta`` with ``y`` in its free part, and
+    split ``H delta = v s(delta) + H' delta`` with ``s_k = (normal . H_k) / (normal . v)``:
+    then ``normal . H' = 0``, so whether the state is on the surface is decided by
+    ``y' = y + v s(delta)`` alone, and the states on the surface are
+    ``{y' : normal . y' == offset} + H' delta`` with ``y'`` in the free part extended
+    by the segment ``v [-S, S]``, ``S = sum_k |s_k|``. This holds for any ``v`` that is
+    not parallel to the surface. With ``v`` the direction of the flow the extension
+    lies along the tube, which is where a state with other parameters crosses: a
+    little earlier or later.
+
+    In floating point ``H'`` is the rounded ``H - v s``; what the rounding leaves of
+    ``normal . H'`` and of ``H - v s - H'`` is bounded and added as boxes.
+    """
+
+    a = np.asarray(normal, dtype=float)
+    if not isinstance(tube, ParametricZonotope):
+        return tube.intersect_hyperplane(a, offset)
+    v = np.asarray(direction, dtype=float)
+    rate = float(a @ v)
+    if not np.all(np.isfinite(v)) or not abs(rate) > 1e-6 * float(np.abs(a) @ np.abs(v)):
+        return tube.intersect_hyperplane(a, offset)  # as a plain set
+    free, sens = tube.free, tube.sens
+    n, count = sens.shape
+    shares = (a @ sens) / rate
+    moved = np.outer(v, shares)
+    kept = sens - moved
+    if not (np.all(np.isfinite(shares)) and np.all(np.isfinite(kept))):
+        return tube.intersect_hyperplane(a, offset)
+    reach_along = float(round_up(np.sum(np.abs(shares)) * (1.0 + gamma(count + 2))))
+    residual = gamma(4) * np.sum(np.abs(sens) + np.abs(moved), axis=1)
+    residual = residual + gamma(2) * np.abs(v) * reach_along
+    # what is left of normal . H' delta, moved back to the surface along the normal
+    left = float(
+        round_up(
+            np.sum(np.abs(a @ kept) + gamma(n + 2) * (np.abs(a) @ np.abs(kept)))
+            * (1.0 + gamma(count + 2))
+        )
+    )
+    back = round_up(np.abs(a) * (left / float(a @ a)) * (1.0 + gamma(n + 4)))
+    extended = Zonotope(
+        free.center, np.hstack([free.generators, (v * reach_along)[:, None]])
+    ).add_box(round_up(residual + back))
+    cut = extended.intersect_hyperplane(a, offset)
+    if cut is None:
+        return None
+    return ParametricZonotope.of(cut.add_box(back), kept)
+
+
+def reset_image(region: Zonotope, matrix: np.ndarray) -> Zonotope:
+    """Image of ``region`` under a reset ``x -> matrix x``; a set that depends on
+    constant parameters keeps the dependence ``matrix H``."""
+
+    if not isinstance(region, ParametricZonotope):
+        return region.affine(matrix)
+    matrix = np.asarray(matrix, dtype=float)
+    sens = matrix @ region.sens
+    rounding = round_up(
+        gamma(region.dimension + 2) * (np.abs(matrix) @ np.sum(np.abs(region.sens), axis=1))
+    )
+    return ParametricZonotope.of(region.free.affine(matrix, None, None, None, rounding), sens)
 
 
 def _restrict(region: Zonotope | None, halfspaces: tuple[Halfspace, ...]) -> Zonotope | None:
@@ -489,7 +777,10 @@ class _Search:
                 "or a smaller initial set may help)"
             )
         stored = region
-        if stored.order > self.options.segment_generators:
+        if isinstance(stored, ParametricZonotope):
+            if stored.free.order > self.options.segment_generators:
+                stored = stored.with_free(stored.free.reduce(self.options.segment_generators))
+        elif stored.order > self.options.segment_generators:
             stored = stored.reduce(self.options.segment_generators)
         self.segments.append(
             Segment(
@@ -510,7 +801,12 @@ class _Search:
 
         self.statistics["max_generators"] = max(self.statistics["max_generators"], region.order)
         if region.order > self.options.max_generators:
-            region = region.reduce(max(self.options.max_generators // 2, region.dimension + 1))
+            target = max(self.options.max_generators // 2, region.dimension + 1)
+            if isinstance(region, ParametricZonotope):
+                # the parameter directions are exact knowledge: reduce the rest only
+                region = region.with_free(region.free.reduce(target))
+            else:
+                region = region.reduce(target)
         return region
 
     def step_maps(self, mode_index: int, duration: float) -> _StepMaps:
@@ -524,8 +820,17 @@ class _Search:
         return maps
 
     def flow(self, mode_index: int, region: Zonotope, duration: float, *, cached: bool) -> Flow:
+        """One step. ``cached`` steps use (and keep) the step maps that follow the
+        constant parameters; the others treat every deviation as time-varying,
+        which needs one matrix exponential instead of one per parameter. Those are
+        used where only the tube of the step matters, which does not depend on the
+        maps."""
+
         mode = self.automaton.modes[mode_index]
-        maps = self.step_maps(mode_index, duration) if cached else step_maps(mode, duration)
+        if cached:
+            maps = self.step_maps(mode_index, duration)
+        else:
+            maps = step_maps(mode, duration, sensitivities=False)
         flow = flow_step(mode, region, duration, maps)
         if flow is None:
             raise _Stop(
@@ -565,7 +870,7 @@ class _Search:
         start of the part)."""
 
         mode = self.automaton.modes[mode_index]
-        piece = self.cut(flow.tube, edge, mode)
+        piece = self.cut(flow, edge, mode)
         if piece is None:
             return None
         surface = next(
@@ -575,6 +880,8 @@ class _Search:
         begin, span = Fraction(0), _float_up(duration)
         if surface is None:
             return piece, begin, duration
+        follow = mode.parameters > 0
+        grid = float(self.step)
         for _ in range(_REFINE_ROUNDS):
             window = crossing_window(start, surface, flow, span)
             if window is None:
@@ -584,20 +891,26 @@ class _Search:
                 return None
             if s_hi - s_lo > 0.5 * span:
                 break
+            if follow:
+                # the step to the window follows the constant parameters, which
+                # takes one matrix exponential per parameter: start the window on a
+                # grid (a little early), so that these maps are found again
+                grid /= _REFINE_GRID
+                s_lo = min(grid * math.floor(s_lo / grid), s_lo)
             if s_lo > 0.0:
-                start = self.flow(mode_index, start, s_lo, cached=False).end
+                start = self.flow(mode_index, start, s_lo, cached=follow).end
                 begin += Fraction(s_lo)
             span = max(float(np.nextafter(s_hi - s_lo, np.inf)), 1e-300)
             flow = self.flow(mode_index, start, span, cached=False)
-            piece = self.cut(flow.tube, edge, mode)
+            piece = self.cut(flow, edge, mode)
             if piece is None:
                 return None
         return piece, begin, min(begin + Fraction(span), duration)
 
-    def cut(self, tube: Zonotope, edge: Edge, mode: Mode) -> Zonotope | None:
-        """States of the tube from which ``edge`` may be taken."""
+    def cut(self, flow: Flow, edge: Edge, mode: Mode) -> Zonotope | None:
+        """States of the tube of ``flow`` from which ``edge`` may be taken."""
 
-        region: Zonotope | None = tube
+        region: Zonotope | None = flow.tube
         used: list[Halfspace] = []
         for guard in edge.guard:
             if region is None:
@@ -605,7 +918,7 @@ class _Search:
             partner = next((inv for inv in mode.invariant if guard.is_complement_of(inv)), None)
             if partner is not None:
                 used.append(partner)
-                region = region.intersect_hyperplane(np.array(guard.normal), guard.offset)
+                region = crossing_slice(region, np.array(guard.normal), guard.offset, flow.f_mid)
             else:
                 region = region.intersect_halfspace(np.array(guard.normal), guard.offset)
         rest = tuple(inv for inv in mode.invariant if inv not in used)
@@ -616,7 +929,7 @@ class _Search:
     ) -> None:
         region = enclose(pieces)
         if edge.reset_matrix is not None:
-            region = region.affine(edge.reset_matrix)
+            region = reset_image(region, edge.reset_matrix)
         region = self.trim(region)
         self.statistics["jumps"] += 1
         self.waiting.append(
@@ -664,13 +977,17 @@ class _Search:
         if self.automaton.has_clock and not (state.t_lo == state.t_hi == state.clock_zero):
             return False  # the clock value on entry is not a single known number
         anchors = self.anchors.setdefault(state.mode, [])
-        if any(anchor.contains_zonotope(state.region) for anchor in anchors):
+        if any(contains_for_every_parameter(anchor, state.region) for anchor in anchors):
             self.statistics["subsumed"] += 1
             return True
         count = self.since_anchor.get(state.mode, 0) + 1
         gap = self.anchor_gap.get(state.mode, 1)
         if count >= gap:
-            state.region = state.region.add_box(round_up(self.options.widening * self.scale))
+            widening = round_up(self.options.widening * self.scale)
+            if isinstance(state.region, ParametricZonotope):
+                state.region = state.region.with_free(state.region.free.add_box(widening))
+            else:
+                state.region = state.region.add_box(widening)
             anchors.append(state.region)
             self.statistics["widened"] += 1
             self.since_anchor[state.mode] = 0

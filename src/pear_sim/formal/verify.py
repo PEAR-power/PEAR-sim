@@ -112,9 +112,11 @@ def verify_band(
 ) -> Verdict:
     """Prove the band for every execution from ``initial`` or report ``not_proved``.
 
-    The parameters of the automaton may vary with time inside their ranges. A
-    fixed-point search must not start before the requirement does: the states of
-    a dropped entry set are covered by segments labelled with earlier times.
+    What the parameters of the automaton may do is the automaton's own statement
+    (:attr:`~pear_sim.formal.automaton.HybridAutomaton.parameter_semantics`) and is
+    copied to the verdict. A fixed-point search must not start before the
+    requirement does: the states of a dropped entry set are covered by segments
+    labelled with earlier times.
     """
 
     if requirement.state_index >= automaton.dimension:
@@ -128,7 +130,7 @@ def verify_band(
     return Verdict(
         "proved" if proved else "not_proved",
         _scope(result) if proved else "none",
-        "time_varying",
+        automaton.parameter_semantics,
         bounds,
         _margin(bounds, requirement),
         reason,
@@ -223,9 +225,19 @@ def verify_converter(
     fails and ``split`` is given, one analysis per sub-range.
 
     ``parameter_semantics`` of the verdict states what was covered:
-    ``time_varying`` — any variation inside the ranges; ``within_one_part`` — the
-    parameters stay inside one of the sub-ranges for all time (which includes
-    every constant value), because the parts were analysed separately.
+
+    ``time_varying``
+        any variation inside the ranges;
+    ``within_one_part``
+        the parameters stay inside one of the sub-ranges for all time (which
+        includes every constant value), because the parts were analysed separately;
+    ``constant``
+        every parameter keeps one value for all time, anywhere in its range (the
+        automaton was built with constant parameters; sub-ranges do not weaken
+        this, because a constant value lies in one of them);
+    ``mixed``
+        the parameters the automaton lists as constant keep one value, the others
+        vary in time — inside one sub-range when the analysis was split.
     """
 
     automaton = build(parameters)
@@ -245,14 +257,16 @@ def verify_converter(
                     "a simulation with constant parameters leaves the band",
                     counterexample=replace(found, parameters=sampled),
                 )
-        if automaton.is_uncertain:
+        if automaton.is_uncertain and automaton.parameter_semantics != "constant":
+            # the executor switches what may vary in time; constant parameters stay
+            # at the middle of their ranges
             found = search_counterexample(
                 automaton, initial, requirement, t_end=horizon, max_step=step,
                 runs=falsify_runs, seed=seed, schedule="switching",
             )
             if found is not None:
                 return Verdict(
-                    "falsified", "none", "time_varying", None, None,
+                    "falsified", "none", automaton.parameter_semantics, None, None,
                     "a simulation with parameters switching inside their ranges leaves the band",
                     counterexample=found,
                 )
@@ -260,6 +274,9 @@ def verify_converter(
     whole = verify_band(automaton, initial, requirement, options)
     if whole.status == "proved" or not split:
         return whole
+    semantics = whole.parameter_semantics
+    if semantics == "time_varying":
+        semantics = "within_one_part"
     results: list[ReachResult] = []
     low, high = math.inf, -math.inf
     scope = "all_time"
@@ -268,7 +285,7 @@ def verify_converter(
         results.extend(verdict.reach_results)
         if verdict.status != "proved":
             return Verdict(
-                "not_proved", "none", "within_one_part", verdict.bounds, verdict.margin,
+                "not_proved", "none", semantics, verdict.bounds, verdict.margin,
                 f"one of the sub-ranges is not proved: {verdict.reason}", tuple(results),
             )
         assert verdict.bounds is not None  # a proved verdict carries its enclosure
@@ -276,7 +293,7 @@ def verify_converter(
         if verdict.scope != "all_time":
             scope = "until_t_end"
     return Verdict(
-        "proved", scope, "within_one_part", (low, high), _margin((low, high), requirement),
+        "proved", scope, semantics, (low, high), _margin((low, high), requirement),
         "every sub-range is proved", tuple(results),
     )
 

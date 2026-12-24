@@ -81,12 +81,18 @@ def simulate(
     schedule: str = "nominal",
     rng: np.random.Generator | None = None,
     max_jumps: int = 1_000_000,
+    delta: np.ndarray | None = None,
 ) -> HybridTrajectory:
     """Run the automaton from ``initial_state`` in its initial mode until ``t_end``.
 
     ``max_step`` is the sampling step and the resolution at which guard crossings
     are bracketed; a guard that becomes true and false again inside one step is
     missed, so the step must resolve the dynamics.
+
+    ``delta`` fixes the constant parameters of the automaton (default: all zero,
+    the midpoints). ``schedule`` says what the time-varying part of the
+    coefficients does: ``"nominal"`` keeps it at zero, ``"switching"`` draws a new
+    extreme value for every entry at every step.
     """
 
     if schedule not in {"nominal", "switching"}:
@@ -98,6 +104,12 @@ def simulate(
     x = np.array(initial_state, dtype=float)
     if x.shape != (automaton.dimension,):
         raise ExecutionError("Initial state has the wrong dimension")
+    if delta is not None:
+        delta = np.array(delta, dtype=float)
+        if delta.shape != (automaton.parameters,) or not np.all(np.abs(delta) <= 1.0):
+            raise ExecutionError(
+                f"delta needs {automaton.parameters} values in [-1, 1], one per constant parameter"
+            )
 
     mode_index = automaton.mode_index(automaton.initial_mode)
     edges_by_mode = [automaton.edges_from(mode.name) for mode in automaton.modes]
@@ -105,10 +117,11 @@ def simulate(
 
     def coefficients(index: int) -> tuple[np.ndarray, np.ndarray]:
         mode = automaton.modes[index]
+        a, b = mode.coefficients(delta)
         if schedule == "nominal":
-            return mode.a_mid, mode.b_mid
-        a = mode.a_mid + mode.a_rad * rng.choice([-1.0, 1.0], size=mode.a_mid.shape)
-        b = mode.b_mid + mode.b_rad * rng.choice([-1.0, 1.0], size=mode.b_mid.shape)
+            return a, b
+        a = a + mode.a_rad * rng.choice([-1.0, 1.0], size=mode.a_mid.shape)
+        b = b + mode.b_rad * rng.choice([-1.0, 1.0], size=mode.b_mid.shape)
         return a, b
 
     def step_map(index: int, a, b, duration: float):

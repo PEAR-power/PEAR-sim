@@ -638,4 +638,73 @@ class Zonotope:
         return np.vstack([start, upward, downward[:-1]])
 
 
-__all__ = ["Zonotope"]
+@dataclass(frozen=True, eq=False)
+class ParametricZonotope(Zonotope):
+    """A set of states that depends on constant parameters ``delta`` in ``[-1, 1]^K``:
+
+        for each ``delta``:  ``{free.center + free.generators @ xi + sens @ delta}``.
+
+    As a :class:`Zonotope` it is the union over all ``delta`` (``sens`` appended to
+    the generators), so every operation of the base class applies to it and
+    returns a plain zonotope that contains the states of every ``delta``. That is
+    always a valid enclosure; it only forgets which state belongs to which
+    ``delta``. The dependence survives where a base-class operation returns the
+    set unchanged, and in the operations of this class.
+
+    One statement about the union does *not* carry over to the slices: if the
+    union of ``B`` lies in the union of ``A``, a slice of ``B`` need not lie in the
+    slice of ``A`` for the same ``delta``. Use :func:`contains_for_every_parameter`.
+    """
+
+    free: Zonotope | None = None
+    sens: np.ndarray | None = None
+
+    @staticmethod
+    def of(free: Zonotope, sens: np.ndarray | None) -> Zonotope:
+        """The parametric set, or ``free`` itself when nothing depends on ``delta``."""
+
+        if isinstance(free, ParametricZonotope):
+            raise ValueError("The free part of a parametric zonotope must be a plain zonotope")
+        if sens is None or not np.any(sens):
+            return free
+        sens = np.array(sens, dtype=float)
+        if sens.ndim != 2 or sens.shape[0] != free.dimension or not np.all(np.isfinite(sens)):
+            raise ValueError("sens must be a finite matrix with one row per state")
+        sens.setflags(write=False)
+        return ParametricZonotope(free.center, np.hstack([free.generators, sens]), free, sens)
+
+    def with_free(self, free: Zonotope) -> Zonotope:
+        return ParametricZonotope.of(free, self.sens)
+
+
+def parametric_parts(region: Zonotope, parameters: int) -> tuple[Zonotope, np.ndarray]:
+    """``(free, sens)`` of a set, with ``sens`` zero for a plain zonotope."""
+
+    if isinstance(region, ParametricZonotope):
+        if region.sens.shape[1] != parameters:
+            raise ValueError("The set depends on a different number of parameters")
+        return region.free, region.sens
+    return region, np.zeros((region.dimension, parameters))
+
+
+def contains_for_every_parameter(outer: Zonotope, inner: Zonotope) -> bool:
+    """True only when, for every ``delta``, the slice of ``inner`` is certainly a
+    subset of the slice of ``outer``.
+
+    With ``outer = c1 + G1 xi + H1 delta`` and ``inner = c2 + G2 xi + H2 delta`` this
+    is ``c2 + G2 xi + (H2 - H1) delta  in  c1 + G1 xi'`` for all ``xi``, ``delta``: an
+    ordinary containment of zonotopes. A plain zonotope is the case ``H = 0`` (it
+    contains its states for every ``delta``).
+    """
+
+    if not isinstance(outer, ParametricZonotope):
+        return outer.contains_zonotope(inner)
+    count = outer.sens.shape[1]
+    free, sens = parametric_parts(inner, count)
+    difference = sens - outer.sens
+    rounding = round_up(2.0 * UNIT_ROUNDOFF * np.sum(np.abs(difference), axis=1))
+    candidate = Zonotope(free.center, np.hstack([free.generators, difference])).add_box(rounding)
+    return outer.free.contains_zonotope(candidate)
+
+
+__all__ = ["ParametricZonotope", "Zonotope", "contains_for_every_parameter", "parametric_parts"]
