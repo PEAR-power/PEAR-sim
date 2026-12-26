@@ -15,6 +15,7 @@ from pear_sim.topology.library import (
     VoltageRange,
     load_topology_entry,
     load_topology_library,
+    packaged_root,
     verify_entry_sequence,
 )
 
@@ -30,5 +31,6 @@ __all__ = [
     "VoltageRange",
     "load_topology_entry",
     "load_topology_library",
+    "packaged_root",
     "verify_entry_sequence",
 ]

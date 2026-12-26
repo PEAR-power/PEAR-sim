@@ -5,9 +5,16 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 import tomllib
+import zipfile
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).parents[1]
 
@@ -67,3 +74,33 @@ def test_relative_link_check_tells_relative_from_absolute() -> None:
     assert _relative_targets("[a](<docs/a.md>)") == ["docs/a.md"]
     assert _relative_targets("[a](<https://example.com/a.md>)") == []
     assert _relative_targets("[a][g]\n\n[g]: https://example.com/a.md\n") == []
+
+
+def test_wheel_carries_the_topology_library_and_the_models_it_names(tmp_path: Path) -> None:
+    # Run from the built wheel: a source checkout has the files anyway and would hide a miss.
+    if shutil.which("uv") is None:
+        pytest.skip("uv is needed to build the wheel")
+    subprocess.run(
+        ["uv", "build", "--wheel", "--out-dir", str(tmp_path), str(ROOT)],
+        check=True,
+        capture_output=True,
+    )
+    site = tmp_path / "site"
+    with zipfile.ZipFile(next(tmp_path.glob("pear_sim-*.whl"))) as wheel:
+        wheel.extractall(site)
+    env = {**os.environ, "PYTHONPATH": str(site)}
+    script = (
+        "import json, pear_sim.topology as t; root = t.packaged_root(); "
+        "e = t.load_topology_library(root / 'library' / 'topologies'); "
+        "print(json.dumps([str(root), [x.id for x in e], "
+        "[s.source_model for x in e for s in x.mode_sequences "
+        "if not (root / s.source_model).is_file()]]))"
+    )
+    run = subprocess.run(
+        [sys.executable, "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True
+    )
+    assert run.returncode == 0, run.stderr
+    root, ids, missing_models = json.loads(run.stdout)
+    assert Path(root) == site / "pear_sim" / "_data"
+    assert ids == sorted(p.stem for p in (ROOT / "library" / "topologies").glob("*.yaml"))
+    assert missing_models == []

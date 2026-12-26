@@ -128,7 +128,9 @@ def build_parser() -> argparse.ArgumentParser:
     topology_list = topology_actions.add_parser(
         "list", help="List validated library entries"
     )
-    topology_list.add_argument("--dir", type=Path, required=True)
+    topology_list.add_argument(
+        "--dir", type=Path, help="Directory of entries (default: the library shipped with PEARSim)"
+    )
     topology_list.add_argument("--json", action="store_true")
     topology_verify = topology_actions.add_parser(
         "verify",
@@ -137,12 +139,14 @@ def build_parser() -> argparse.ArgumentParser:
             "source model and compare"
         ),
     )
-    topology_verify.add_argument("--dir", type=Path, required=True)
+    topology_verify.add_argument(
+        "--dir", type=Path, help="Directory of entries (default: the library shipped with PEARSim)"
+    )
     topology_verify.add_argument(
         "--root",
         type=Path,
-        required=True,
-        help="Directory source_model paths are resolved against",
+        help="Directory source_model paths are resolved against (default: the shipped "
+        "examples; required with --dir)",
     )
     topology_verify.add_argument("--json", action="store_true")
     topology_compare = topology_actions.add_parser(
@@ -152,7 +156,9 @@ def build_parser() -> argparse.ArgumentParser:
             "Pareto front judged by the oracle"
         ),
     )
-    topology_compare.add_argument("--dir", type=Path, required=True)
+    topology_compare.add_argument(
+        "--dir", type=Path, help="Directory of entries (default: the library shipped with PEARSim)"
+    )
     topology_compare.add_argument(
         "--request", type=Path, required=True, help="Comparison request JSON"
     )
@@ -622,9 +628,19 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  wrote {files['card']} and {files['build']}")
             return 0
         if args.command == "topology":
-            from pear_sim.topology import load_topology_library, verify_entry_sequence
+            from pear_sim.topology import (
+                TopologyLibraryError,
+                load_topology_library,
+                packaged_root,
+                verify_entry_sequence,
+            )
 
-            entries = load_topology_library(args.dir)
+            shipped = packaged_root() if args.dir is None else None
+            if args.topology_action == "verify" and args.dir is not None and args.root is None:
+                raise TopologyLibraryError("--root is required with --dir")
+            entries = load_topology_library(
+                args.dir if shipped is None else shipped / "library" / "topologies"
+            )
             if args.topology_action == "list":
                 payload = {
                     "entries": [
@@ -658,6 +674,9 @@ def main(argv: list[str] | None = None) -> int:
                 from pear_sim.topology.comparison import run_comparison_request
 
                 request = json.loads(Path(args.request).read_text(encoding="utf-8"))
+                if shipped is not None and isinstance(request, dict):
+                    # The shipped entries name the shipped models; a root the request states wins.
+                    request.setdefault("root", str(shipped))
                 record = run_comparison_request(request, entries)
                 if args.out is not None:
                     write_json(Path(args.out), record)
@@ -695,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
             verdicts = []
             for entry in entries:
                 for item in entry.mode_sequences:
-                    agreed, reasons = verify_entry_sequence(item, root=args.root)
+                    agreed, reasons = verify_entry_sequence(item, root=args.root or shipped)
                     verdicts.append(
                         {
                             "id": entry.id,

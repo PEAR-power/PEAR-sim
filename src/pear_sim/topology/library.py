@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -306,6 +307,21 @@ def load_topology_library(directory: str | Path) -> tuple[TopologyEntry, ...]:
         seen.add(entry.id)
         entries.append(entry)
     return tuple(entries)
+
+
+def packaged_root() -> Path:
+    """The directory that holds ``library/topologies`` and the ``examples`` its entries name.
+
+    In an installed package that is ``pear_sim/_data``; in a source checkout (where the wheel's
+    data folder does not exist) it is the repository root. An entry's ``source_model`` and
+    template path resolve against it.
+    """
+
+    packaged = Path(str(resources.files("pear_sim").joinpath("_data")))
+    for root in (packaged, Path(__file__).resolve().parents[3]):
+        if (root / "library" / "topologies").is_dir():
+            return root
+    raise TopologyLibraryError("this installation carries no topology library")
 
 
 def verify_entry_sequence(
