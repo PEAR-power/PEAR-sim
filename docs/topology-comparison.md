@@ -88,6 +88,40 @@ every uninstrumented finalist receives the `OPTIMISTIC` flag, and the record car
 `mixed_loss_instrumentation: true`. An evenly uninstrumented field **is not**
 flagged — flagging everyone would make the flag worthless.
 
+## Constraints
+
+A request may declare limits, shared by all finalists (`constraints` beside `objectives`) or for
+one (`constraints` in the finalist; the same metric may not appear in both):
+
+```json
+{"metric": "peak_to_peak(i(l1))", "max": 800, "unit": "mA"}
+```
+
+`metric` is `mean`, `rms`, `min`, `max`, `peak_to_peak` or `ripple` of a voltage `v(...)` or a
+current `i(...)`; `min`, `max` or both are stated in `unit`. A limit without a unit, with the unit
+of another quantity or with an unknown field is refused
+([schema](../schema/comparison-request.schema.json)).
+
+- **The search is steered by the limits.** It is SLSQP on the gradient engine instead of projected
+  descent, and it aims 0.1 % inside each limit (`search.search_margin_rel`), because an optimum
+  normally lies on a limit and a rounding difference between the tiers would decide the verdict.
+- **The oracle gives the verdict** on the limit as declared, with no tolerance. An extremum is
+  judged through `evidence.metric_fitness`: a grid too coarse to see the peak is
+  `not_comparable`, which is not a pass. Every entry of the finalist's `constraints` carries both
+  tiers' values.
+- **The active set is reported.** `search.active_set` names each limit that stops the objective
+  and its `multiplier`: the gain in the objective per SI unit of relaxing that limit.
+  `search.active_bounds` names the parameters at the edge of their range. "The peak current binds,
+  not the ripple" is what tells a designer what to change.
+- **A finalist outside a limit is `infeasible`** and listed in `not_ranked`. The reason says
+  whether the search found no such point, or found one the oracle does not confirm.
+
+The search is local and starts from the model's own values: `infeasible` means that this search
+found nothing, not that no design exists. Rows of an extremum are only piecewise smooth (they jump
+where the peak moves within the cycle), so a limit on one can stop the search early;
+`search.converged` and `search.stationarity_residual` say so. Losses and temperatures cannot be
+constrained yet. A request without constraints runs and is recorded exactly as before.
+
 ## Usage
 
 ```bash

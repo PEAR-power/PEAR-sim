@@ -145,6 +145,23 @@ a verdict.
   discrimination test (a scripted correct answer passes, a wrong one fails).
 - `docs/topology-comparison.md` updated: statuses, what is rankable, the front, the active set.
 
+## Resolved while implementing T0 and T1 (2026-12-26)
+
+- **Question 1: SLSQP.** On the buck and boost entries it converged in 3 to 16 iterations, with a
+  stationarity residual below 1e-3, and it backs away from a point the engine refuses.
+  `trust-constr` was not tried: nothing in these runs asked for it.
+- **The unconstrained search was not replaced.** T1 asks for SLSQP everywhere. A request without
+  constraints keeps projected descent, so its record and `comparison_sha256` stay byte for byte
+  what they were, and stored comparisons of other repositories still reproduce.
+- **The gradient engine had no extrema.** The ripple ceiling T1 asks for needs them, so
+  `gradient.solve` gained `extrema=`: `min`, `max`, `peak_to_peak` and `ripple` read from the
+  closed-form cycle. They are only piecewise smooth and stay refused as objectives.
+- **A search margin of 0.1 %.** Without it, a rounding difference at an active limit decides the
+  verdict.
+- **Open from T1:** constraints on junction temperature and losses (the engine's loss rows are not
+  wired into the comparison), and the graded `evals/mcp` task: `topology compare` is not an MCP
+  tool, so an MCP session cannot reach it. T6 should expose both.
+
 ## Open questions (decide while implementing; record answers in this file)
 
 1. SLSQP or trust-constr for T1? Decide on the buck and boost entries by iteration count and

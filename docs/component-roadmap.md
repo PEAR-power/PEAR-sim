@@ -133,7 +133,7 @@ The MVP needs only enough control behavior to drive deterministic switching. A b
 | Small-signal/AC | Later | Linear circuits first, then an explicitly defined switched-system method |
 | Fourier/RMS/THD post-processing | Later | PEARSim implements a bounded opt-in event-aligned Fourier/THD observation with stored window, bandwidth, fundamental, and normalization; general post-processing remains Later |
 | Global sensitivity and batch screening | Next | Exist: `pear-sim sensitivity` (Morris, Sobol) and `pear-sim batch` (sample, rank, re-run the finalists); the winner is the best of the sample, not an optimum |
-| Native optimizer | Deferred | External tools should consume the stable CLI before native optimization is considered |
+| Native optimizer | MVP | Exists: `pear-sim topology compare` drives each finalist to its own optimum on the gradient engine, inside bounds and declared constraints, and the oracle judges the landing point (experimental, [topology-comparison.md](topology-comparison.md)). Next, in order: component models for mass and volume, a front per finalist, multi-start, declared card sets ([brief](specs/2026-11-28-constrained-multiobjective-optimization.md)) |
 
 PEARSim implements a bounded subset of the parameter-sweep target: one existing model
 parameter, one to 64 request-ordered points, retained per-point runs and failures,
