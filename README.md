@@ -64,14 +64,20 @@ PyYAML and jsonschema — no Docker, no browser, no proprietary simulator.
 
 ## Five minutes
 
+The examples are inside the installed package. Copy them into the current directory first
+(a source checkout already has `examples/`; there, prefix the `pear-sim` commands with
+`uv run`):
+
+~~~console
+python -c "import pear_sim, pathlib, shutil; shutil.copytree(pathlib.Path(pear_sim.__file__).parent / '_data' / 'examples', 'examples')"
+~~~
+
 ~~~console
 pear-sim lint examples/buck.yaml                      # validate model + topology
 pear-sim explain examples/buck.yaml --json            # resolved values, assumptions, limits
 pear-sim simulate examples/buck.yaml --out runs/buck  # portable run bundle
 pear-sim report runs/buck --out reports/buck          # offline HTML, no network
 ~~~
-
-(From a source checkout, prefix the commands with `uv run`.)
 
 The report is a single offline HTML file: run metadata and hashes, every warning, the
 waveforms (each fast-switching signal also drawn as an undecimated zoom, so PWM stays
@@ -149,6 +155,10 @@ active set). Switching instants are located, not stepped over: scheduled gate ed
 natural commutations both become exact events, and capacitor voltages and inductor
 currents stay continuous across them.
 
+"What works" below means it runs and is tested, not that it is mature: most entries are
+`experimental` in the capability registry, each with its own claim boundary. Ask
+`pear-sim capabilities` before relying on one.
+
 | Area | What works | Example to start from |
 |---|---|---|
 | DC-DC | buck, boost, inverting buck-boost in CCM/BCM/DCM with natural diode turn-off | `examples/buck.yaml`, `boost.yaml`, `buck_dcm.yaml` |
@@ -156,11 +166,11 @@ currents stay continuous across them.
 | Rectifiers | half-wave, 6-pulse on a transformer, 12-pulse Y-y-d with coupled winding groups, phase-controlled thyristor | `rectifier_12pulse_yyd.yaml`, `thyristor_phase_controlled.yaml` |
 | Inverters | three-phase two-level (six-step, SPWM, SVPWM), floating neutral, weak grid, grid-following with PLL in the loop | `inverter_three_phase_spwm.yaml`, `grid_following_converter.yaml` |
 | Multilevel | three-level NPC and five-level DNPC, three-phase, incl. DC-midpoint balance | `npc_three_phase.yaml`, `npc5_three_phase.yaml` |
-| Machines | PMSM (sinusoidal back-EMF), salient-pole and synchronous reluctance machines, flux maps ψ(i_d, i_q), DC drive with H-bridge (machines are experimental) | `pmsm_inverter_drive.yaml`, `synrm_torque_test.yaml`, `dc_drive_hbridge.yaml` |
+| Machines | PMSM (sinusoidal back-EMF), salient-pole and synchronous reluctance machines, flux maps ψ(i_d, i_q), DC drive with H-bridge | `pmsm_inverter_drive.yaml`, `synrm_torque_test.yaml`, `dc_drive_hbridge.yaml` |
 | Magnetics | mutual coupling, coupled winding groups (3×3 and larger), saturable inductor | `transformer_rl.yaml`, `rl_sat_inductor.yaml` |
 | Devices | ideal or piecewise-linear switches and diodes (`on_resistance`, `forward_voltage`), MOSFET as switch + body diode | `sync_buck_mosfet.yaml` |
 | Control | fixed PWM, complementary PWM with dead time, three-phase SPWM/SVPWM, level-shifted NPC modulation, sampled PI and dq current loops, a signal-block layer with a `pi` block | `synchronous_buck_complementary.yaml`, `buck_closed_loop_signals.yaml` |
-| Losses & thermal | device cards (conduction LUT, switching energies), Foster networks, air and liquid cooling, optional self-consistent junction temperature, capacitor ESR / inductor DCR with a per-component parasitic loss audit, iGSE core loss from a material card, efficiency map, rainflow counting | `buck_with_loss_cards.yaml`, `traction_inverter_liquid_cooled.yaml` |
+| Losses & thermal | device cards (conduction LUT, switching energies), written by hand or compiled from datasheet points, Foster networks, air and liquid cooling, optional self-consistent junction temperature, capacitor ESR / inductor DCR with a per-component parasitic loss audit, iGSE core loss from a material card, efficiency map, rainflow counting | `buck_with_loss_cards.yaml`, `traction_inverter_liquid_cooled.yaml` |
 
 **Analyses beyond a single transient:** periodic steady state by Newton shooting
 (including inductor-star topologies), small-signal loop gain with phase/gain margins for
@@ -186,6 +196,16 @@ the reference and every covered example is checked against it in CI.
 `pear-sim sensitivity` answers which parameters move which outputs over declared ranges:
 Morris screening or Sobol indices, each with a bootstrap 95 % interval
 ([docs/sensitivity.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/sensitivity.md)).
+
+**Device cards from a datasheet.** `pear-sim card build` (experimental) turns curve points
+and table values you read from a datasheet into a device card, checks the card against the
+datasheet's own table values and grades its confidence. It does not read the PDF:
+
+~~~console
+pear-sim card build examples/device_evidence/synthetic_switch.yaml --out cards/example
+~~~
+
+Format and limits: [device-card compiler](https://github.com/PEAR-power/pear-sim/blob/main/docs/device-card-compiler.md).
 
 **Reuse.** Declared subcircuits let you write a bridge once and instantiate it: the
 twelve-pulse rectifier is one `three_phase_diode_bridge` definition used twice. Expansion
@@ -250,9 +270,7 @@ Read this before trusting a number.
   when there is none (`thermal_runaway`); it still does not change the waveforms. Core
   loss (iGSE) is post-processing in the same sense.
 - **No part catalogue.** Every device card shipped in this repo is synthetic.
-  `pear-sim card build` (experimental) compiles a card from datasheet points you supply; it
-  does not read the PDF
-  ([device-card compiler](https://github.com/PEAR-power/pear-sim/blob/main/docs/device-card-compiler.md)). A loss or
+  `pear-sim card build` compiles a card from the datasheet points you supply. A loss or
   temperature number is exactly as good as the card it came from, and the tool cannot
   tell you the card is fiction.
 - **Not a general DAE solver.** Capacitor loops, general inductor cutsets and arbitrary
@@ -382,24 +400,13 @@ organizational authorization; reviewer identity is not authenticated.
 
 Development: `uv run pytest` (about 1,800 tests) and `uv run ruff check .` must be green
 per commit. Contributor rules: [CONTRIBUTING.md](https://github.com/PEAR-power/pear-sim/blob/main/CONTRIBUTING.md) and
-[AGENTS.md](https://github.com/PEAR-power/pear-sim/blob/main/AGENTS.md); architecture in [docs/architecture.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/architecture.md).
+[AGENTS.md](https://github.com/PEAR-power/pear-sim/blob/main/AGENTS.md); architecture in [docs/architecture.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/architecture.md),
+the reasons behind the main choices in the [ADRs](https://github.com/PEAR-power/pear-sim/tree/main/docs/adr/).
 
 CI runs Linux (Python 3.11 and 3.13; x86-64 and ARM), Windows and macOS, plus the
 ngspice and motulator oracles and the compiled kernel's parity with the Python engine.
 
 ---
-
-## Implementation notes
-
-The kernel is event-driven and piecewise linear: between two switching events the circuit
-is a linear time-invariant system assembled by modified nodal analysis, and the events —
-scheduled gate edges and natural diode commutations — are located as exact instants, not
-stepped over. That keeps capacitor voltages and inductor currents continuous, makes runs
-deterministic, and lets steady state, small-signal averaging and sensitivities work on the
-same exact period map. Details and the reasons behind the main choices:
-[architecture](https://github.com/PEAR-power/pear-sim/blob/main/docs/architecture.md) and the [ADRs](https://github.com/PEAR-power/pear-sim/tree/main/docs/adr/). The optional compiled
-kernel ([docs/rust-core.md](https://github.com/PEAR-power/pear-sim/blob/main/docs/rust-core.md)) sits behind the same model format, CLI and
-MCP contract; the Python engine remains the reference.
 
 ## Contributing
 
