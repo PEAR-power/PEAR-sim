@@ -32,6 +32,12 @@ what the engine happens to support. They come back with status
 ``unsupported``, which is a statement about the ENGINE, not a defect of the
 candidate.
 
+**A declared limit steers the search and is judged by the oracle.** With
+constraints, the search is SLSQP instead of projected descent, and the record
+says which limits bind. A landing point the gradient tier calls feasible and
+the oracle does not is ``infeasible``, with both values kept
+(:mod:`pear_sim.topology.constrained`).
+
 **Dominated points stay in the record.** A front that shows only its winners
 cannot be audited.
 """
@@ -55,6 +61,12 @@ from pear_sim.analysis.steady_state import one_cycle_model, solve_periodic_stead
 from pear_sim.core.solver import HybridSimulator
 from pear_sim.errors import PearSimError
 from pear_sim.run.contracts import sha256_json
+from pear_sim.topology.constrained import (
+    Constraint,
+    SearchOutcome,
+    constrained_search,
+    judge_constraints,
+)
 from pear_sim.topology.library import TopologyEntry
 
 TOPOLOGY_COMPARISON_SCHEMA = "pear-sim/topology-comparison/v0.1"
@@ -236,6 +248,10 @@ class FinalistResult:
     LOSSLESS, so on any efficiency-flavoured axis it beats an instrumented
     rival for free. The comparison refuses to let that happen quietly.
     """
+    constraints: tuple[dict[str, Any], ...] = ()
+    """The oracle's verdict on every declared limit; empty when none was declared."""
+    search: dict[str, Any] | None = None
+    """How the constrained search ended, with its active set."""
 
     @property
     def rankable(self) -> bool:
@@ -247,7 +263,7 @@ class FinalistResult:
         )
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "topology_id": self.topology_id,
             "status": self.status,
             "reason": self.reason,
@@ -267,10 +283,16 @@ class FinalistResult:
             "jacobian_labels": list(self.jacobian_labels),
             "loss_instrumented": self.loss_instrumented,
         }
+        # Only on a constrained run: a request without constraints keeps the
+        # record, and so the comparison hash, it had before they existed.
+        if self.search is not None:
+            payload["constraints"] = [dict(item) for item in self.constraints]
+            payload["search"] = dict(self.search)
+        return payload
 
 
-def _oracle_metrics(vector: DesignVector, specs: tuple[MetricSpec, ...]) -> dict[str, float]:
-    """Metrics from a FULL transient run at periodic convergence.
+def _oracle_records(vector: DesignVector) -> dict[str, dict[str, Any]]:
+    """Every output's metrics record from a FULL transient run at periodic convergence.
 
     The model is driven to its periodic steady state first and then run for
     exactly one settled cycle; measuring on a shared truncated window would
@@ -283,10 +305,17 @@ def _oracle_metrics(vector: DesignVector, specs: tuple[MetricSpec, ...]) -> dict
         raise ComparisonError("the oracle did not reach a periodic steady state")
     cycle = one_cycle_model(model, np.asarray(steady.state))
     run = HybridSimulator(cycle).simulate()
-    computed = run.metrics()
-    return {
-        spec.name: float(computed[spec.output][spec.statistic]) for spec in specs
-    }
+    return run.metrics()
+
+
+def _values(
+    records: dict[str, dict[str, Any]], specs: tuple[MetricSpec, ...]
+) -> dict[str, float]:
+    return {spec.name: float(records[spec.output][spec.statistic]) for spec in specs}
+
+
+def _oracle_metrics(vector: DesignVector, specs: tuple[MetricSpec, ...]) -> dict[str, float]:
+    return _values(_oracle_records(vector), specs)
 
 
 def _objective_value(metrics: dict[str, float], objective: Objective) -> float:
@@ -377,6 +406,7 @@ def optimize_finalist(
     bounds: dict[str, tuple[float, float]],
     root: str,
     extra_metrics: tuple[Objective, ...] = (),
+    constraints: tuple[Constraint, ...] = (),
     max_iterations: int = 12,
     initial_step_scale: float = 0.1,
     minimum_step_scale: float = 1e-3,
@@ -388,6 +418,11 @@ def optimize_finalist(
     on the gradient engine; the outer act is a single oracle evaluation at the
     landing point, which produces the reported metrics, the trust-region
     verdict and the tier-health pair.
+
+    With ``constraints`` the inner loop is
+    :func:`~pear_sim.topology.constrained.constrained_search` and
+    ``initial_step_scale`` / ``minimum_step_scale`` are not used. Without them
+    nothing changes.
 
     Never raises for a candidate's sake: a refusal by the kernel, a
     non-converged solve or a violated declaration comes back as a status.
@@ -417,6 +452,13 @@ def optimize_finalist(
         dict.fromkeys((objective.spec, *(item.spec for item in extra_metrics)))
     )
     all_objectives = (objective, *extra_metrics)
+    # A limit on mean or rms is one more smooth row; a limit on an extremum
+    # goes through the engine's separate, piecewise-smooth rows.
+    limit_specs = tuple(dict.fromkeys(item.spec for item in constraints))
+    smooth = tuple(
+        dict.fromkeys((*specs, *(s for s in limit_specs if s.statistic in ("mean", "rms"))))
+    )
+    extrema = tuple(s for s in limit_specs if s.statistic not in ("mean", "rms"))
 
     try:
         vector = DesignVector.from_model(model_path, theta_names)
@@ -442,7 +484,8 @@ def optimize_finalist(
     # optimisation actually moved the metric, over the same two points.
     gradient_start = dict(result.metrics)
     try:
-        oracle_start = _oracle_metrics(vector, specs)
+        start_records = _oracle_records(vector)
+        oracle_start = _values(start_records, specs)
     except (PearSimError, ComparisonError) as exc:
         return FinalistResult(
             topology_id=entry.id,
@@ -454,13 +497,69 @@ def optimize_finalist(
             gradient_metrics=gradient_start,
         )
 
+    for spec in limit_specs:
+        if spec.statistic not in start_records.get(spec.output, {}):
+            raise ComparisonError(
+                f"constraint metric {spec.name!r}: the oracle does not report "
+                f"{spec.statistic!r} for {spec.output!r} on {entry.id!r}"
+            )
+
+    search: SearchOutcome | None = None
+    if constraints:
+
+        def evaluate(values: np.ndarray) -> GradientResult:
+            return solve(
+                vector.with_values(values),
+                entry.mode_sequences[0].sequence,
+                smooth,
+                extrema=extrema,
+                jacobian=True,
+            )
+
+        try:
+            search = constrained_search(
+                evaluate,
+                theta=theta,
+                lower=lower,
+                upper=upper,
+                theta_names=theta_names,
+                objective_metric=objective.metric,
+                maximize=objective.sense == "maximize",
+                constraints=constraints,
+                max_iterations=max_iterations,
+            )
+        except PearSimError as exc:
+            return FinalistResult(
+                topology_id=entry.id,
+                status="invalid_model",
+                reason=f"{type(exc).__name__}: {exc}",
+                theta_names=theta_names,
+                theta_start=start,
+            )
+        theta, result = search.theta, search.result
+        vector = vector.with_values(theta)
+
     current = _objective_value(result.metrics, objective)
     trajectory: list[OptimizationStep] = []
     step_scale = initial_step_scale
     flags: set[str] = set()
     span = np.maximum(upper - lower, np.finfo(float).tiny)
 
-    for iteration in range(max_iterations):
+    if search is not None:
+        if search.refused_steps:
+            flags.add("step_refused_by_kernel")
+        trajectory = [
+            OptimizationStep(
+                iteration=iteration,
+                theta=dict(zip(theta_names, visited.tolist(), strict=True)),
+                objective_value=value,
+                gradient_inf_norm=norm,
+                step_scale=1.0,
+            )
+            for iteration, (visited, value, norm) in enumerate(search.path)
+        ]
+
+    for iteration in range(max_iterations if search is None else 0):
         assert result.jacobian is not None
         row = result.jacobian.metric_names.index(objective.metric)
         gradient = np.array(result.jacobian.values[row], dtype=float)
@@ -528,7 +627,8 @@ def optimize_finalist(
         flags.add("OPTIMISTIC")
 
     try:
-        oracle = _oracle_metrics(vector, specs)
+        landing_records = _oracle_records(vector)
+        oracle = _values(landing_records, specs)
     except (PearSimError, ComparisonError) as exc:
         return FinalistResult(
             topology_id=entry.id,
@@ -541,7 +641,17 @@ def optimize_finalist(
             gradient_metrics=dict(result.metrics),
             flags=tuple(sorted(flags)),
             jacobian_labels=labels,
+            search=None if search is None else search.as_dict(),
         )
+
+    status, reason = "ok", "optimised to its own optimum; metrics judged by the oracle"
+    verdicts: tuple[dict[str, Any], ...] = ()
+    if search is not None:
+        verdicts = judge_constraints(constraints, landing_records, result.metrics)
+        unmet = [item for item in verdicts if item["verdict"] != "pass"]
+        if unmet:
+            status = "infeasible"
+            reason = _infeasible_reason(unmet, search)
 
     instrumented = vector.load().loss_analysis is not None
     trust = _check_trust_region(vector, entry, duration_rtol=duration_rtol)
@@ -557,8 +667,8 @@ def optimize_finalist(
 
     return FinalistResult(
         topology_id=entry.id,
-        status="ok",
-        reason="optimised to its own optimum; metrics judged by the oracle",
+        status=status,
+        reason=reason,
         theta_names=theta_names,
         theta_start=start,
         theta_final=dict(zip(theta_names, theta.tolist(), strict=True)),
@@ -570,7 +680,30 @@ def optimize_finalist(
         flags=tuple(sorted(flags)),
         jacobian_labels=labels,
         loss_instrumented=instrumented,
+        constraints=verdicts,
+        search=None if search is None else search.as_dict(),
     )
+
+
+def _infeasible_reason(unmet: list[dict[str, Any]], search: SearchOutcome) -> str:
+    said = []
+    for item in unmet:
+        limits = " and ".join(
+            f"{side} {item[side]:.6g}" for side in ("min", "max") if side in item
+        )
+        text = (
+            f"{item['metric']} against {limits}: oracle {item['oracle_value']:.6g}, "
+            f"gradient tier {item['gradient_value']:.6g}"
+        )
+        if item["verdict"] == "not_comparable":
+            text += f" (not shown to hold: {item['reason']})"
+        said.append(text)
+    lead = (
+        "the search ended inside the declared limits but the oracle does not confirm it"
+        if search.feasible
+        else "the search found no point inside the declared limits"
+    )
+    return f"{lead} — " + "; ".join(said)
 
 
 def _dominates(
@@ -708,6 +841,20 @@ def compare_finalists(
 COMPARISON_REQUEST_SCHEMA = "pear-sim/comparison-request/v0.1"
 
 
+def _constraints(raw: Any, *, name: str) -> tuple[Constraint, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ComparisonError(f"{name} must be a list")
+    parsed = tuple(
+        Constraint.from_dict(item, name=f"{name}[{index}]") for index, item in enumerate(raw)
+    )
+    metrics = [item.metric for item in parsed]
+    if len(set(metrics)) != len(metrics):
+        raise ComparisonError(f"{name}: a metric is constrained twice; state min and max once")
+    return parsed
+
+
 def run_comparison_request(
     request: dict[str, Any], entries: tuple[TopologyEntry, ...]
 ) -> dict[str, Any]:
@@ -723,7 +870,8 @@ def run_comparison_request(
             f"comparison request must declare schema {COMPARISON_REQUEST_SCHEMA!r}"
         )
     unknown = sorted(
-        set(request) - {"schema", "root", "objectives", "finalists", "max_iterations"}
+        set(request)
+        - {"schema", "root", "objectives", "constraints", "finalists", "max_iterations"}
     )
     if unknown:
         raise ComparisonError(
@@ -739,6 +887,8 @@ def run_comparison_request(
     if not isinstance(raw_finalists, list) or not raw_finalists:
         raise ComparisonError("comparison request needs a non-empty finalists list")
 
+    shared = _constraints(request.get("constraints"), name="constraints")
+
     by_id = {entry.id: entry for entry in entries}
     results: list[FinalistResult] = []
     for item in raw_finalists:
@@ -748,6 +898,16 @@ def run_comparison_request(
             raise ComparisonError(
                 f"finalist {topology_id!r} is not in the library; a comparison "
                 "may not invent candidates"
+            )
+        own = _constraints(
+            item.get("constraints"), name=f"finalist {topology_id!r}: constraints"
+        )
+        repeated = sorted({c.metric for c in shared} & {c.metric for c in own})
+        if repeated:
+            raise ComparisonError(
+                f"finalist {topology_id!r} repeats a shared constraint on "
+                f"{', '.join(repeated)}; two limits on one metric would leave "
+                "open which one holds"
             )
         theta = item.get("theta") or {}
         if not isinstance(theta, dict) or not theta:
@@ -765,6 +925,7 @@ def run_comparison_request(
                 bounds=bounds,
                 root=str(request.get("root", ".")),
                 extra_metrics=objectives[1:],
+                constraints=(*shared, *own),
                 max_iterations=int(request.get("max_iterations", 12)),
             )
         )
@@ -777,6 +938,7 @@ __all__ = [
     "TOPOLOGY_COMPARISON_SCHEMA",
     "run_comparison_request",
     "ComparisonError",
+    "Constraint",
     "FinalistResult",
     "Objective",
     "OptimizationStep",

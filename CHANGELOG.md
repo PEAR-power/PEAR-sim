@@ -7,6 +7,18 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
+### Added
+
+- Constraints in `pear-sim topology compare` (experimental). A comparison request takes
+  `constraints: [{metric, min, max, unit}]`, shared or per finalist, on `mean`, `rms`, `min`,
+  `max`, `peak_to_peak` or `ripple` of a voltage or a current. The search is then SLSQP on the
+  gradient engine; the oracle judges every limit at the landing point, and the record names the
+  limits that bind with their multipliers (`search.active_set`). A finalist that cannot meet them
+  is `infeasible`, with both tiers' values. Records of requests without constraints are unchanged,
+  hash included. New: `schema/comparison-request.schema.json`,
+  `examples/comparison_requests/buck_ripple_ceiling.json`, and `extrema=` in
+  `pear_sim.analysis.gradient.solve`.
+
 ## [0.4.0] - 2026-12-26
 
 Adds an experimental device-card compiler and repairs the documentation, including the

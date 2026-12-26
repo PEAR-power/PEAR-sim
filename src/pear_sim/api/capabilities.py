@@ -1077,7 +1077,8 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
         "scope": (
             "per-finalist optimisation on the gradient engine with an oracle "
             "verdict at the landing point, a mode-structure trust-region "
-            "gate, and a Pareto front over declared objectives"
+            "gate, optional declared constraints, and a Pareto front over "
+            "declared objectives"
         ),
         "statement": (
             "Each finalist is pulled to ITS OWN optimum — evaluating a field "
@@ -1096,7 +1097,11 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "loss-instrumented field, candidates without device cards are "
             "flagged OPTIMISTIC, because a model with no cards reports no "
             "dissipation at all. A front position is not a recommendation "
-            "and implies no hardware claim. NOT implemented: snapping "
+            "and implies no hardware claim. Declared constraints steer the "
+            "search and are judged by the oracle at the landing point; the "
+            "search is local, so `infeasible` means that it found no such "
+            "point, not that none exists. NOT implemented: constraints on "
+            "losses or temperatures, and snapping "
             "transistor choices to real parts — there is no part catalogue, "
             "and snapping to an empty one would produce unbacked numbers."
         ),
@@ -1104,6 +1109,9 @@ _CAPABILITY_RECORDS: tuple[dict[str, Any], ...] = (
             "buck optimised over L moves the inductance up and the ripple "
             "down with both tiers agreeing on the move to ~4e-7 relative "
             "(tests/test_topology_comparison.py)",
+            "a ripple ceiling on the buck binds at the inductance the closed "
+            "form gives, and its multiplier brackets the measured gain of "
+            "relaxing it (tests/test_topology_constraints.py)",
             "trust-region gate holds across a legitimate duration change and "
             "reports a real structure change; unsupported, dominated-point "
             "retention and the OPTIMISTIC rule each pinned by a test",

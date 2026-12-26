@@ -1,0 +1,14 @@
+{
+  "schema": "pear-sim/comparison-request/v0.1",
+  "root": ".",
+  "objectives": [
+    {"metric": "rms(i(l1))", "sense": "maximize"}
+  ],
+  "constraints": [
+    {"metric": "peak_to_peak(i(l1))", "max": 800, "unit": "mA"}
+  ],
+  "finalists": [
+    {"topology_id": "buck", "theta": {"l": [0.0005, 0.004]}}
+  ],
+  "max_iterations": 20
+}

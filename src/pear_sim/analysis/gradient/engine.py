@@ -57,6 +57,8 @@ __all__ = [
 _GAUSS_NODES, _GAUSS_WEIGHTS = np.polynomial.legendre.leggauss(24)
 _RELATIVE_FD_STEP = 1e-6
 _ZERO_DURATION = 1e-15
+EXTREMUM_STATISTICS = ("min", "max", "peak_to_peak", "ripple")
+_EXTREMUM_STEPS = 64
 # A declared conduction state whose guard sits EXACTLY on zero at a swap
 # instant (a dead-time hand-over) is healthy, and round-off may land it a
 # hair below. The flag's verdict therefore carries an explicit tolerance
@@ -192,11 +194,46 @@ def _segment_operators(
     return phi, psi, s_operator, s2_drive
 
 
+def _output_extremes(output, modes, durations, boundary_states) -> tuple[float, float]:
+    """Lowest and highest value of one output over the closed-form cycle.
+
+    Each segment is stepped exactly (one matrix exponential for the step) on
+    ``_EXTREMUM_STEPS`` equal steps, and an interior sample that beats both
+    neighbours is refined by the parabola through the three.
+    """
+
+    low, high = float("inf"), float("-inf")
+    for k, (mode, duration) in enumerate(zip(modes, durations)):
+        row, const, _sources = mode.output_affine(output)
+        row = np.asarray(row, dtype=float)
+        phi, psi, _, _ = _segment_operators(mode.a, mode.c, duration / _EXTREMUM_STEPS)
+        x = np.asarray(boundary_states[k], dtype=float)
+        samples = np.empty(_EXTREMUM_STEPS + 1)
+        for position in range(_EXTREMUM_STEPS + 1):
+            samples[position] = float(row @ x) + const
+            x = phi @ x + psi
+        for sign in (1.0, -1.0):
+            signed = sign * samples
+            at = int(np.argmax(signed))
+            peak = float(signed[at])
+            if 0 < at < _EXTREMUM_STEPS:
+                before, after = float(signed[at - 1]), float(signed[at + 1])
+                curvature = before - 2.0 * peak + after
+                if curvature < 0.0:
+                    peak -= (after - before) ** 2 / (8.0 * curvature)
+            if sign > 0.0:
+                high = max(high, peak)
+            else:
+                low = min(low, -peak)
+    return low, high
+
+
 def solve(
     vector: DesignVector,
     sequence: ModeSequence,
     metrics: tuple[MetricSpec, ...],
     *,
+    extrema: tuple[MetricSpec, ...] = (),
     jacobian: bool = True,
     loss_metrics: bool = False,
     smooth_loss_tables: bool = False,
@@ -207,6 +244,12 @@ def solve(
     saturable inductors, no zero-current reductions in the declared steps.
     Everything else is an ERROR here — not because it is unimportant, but
     because a silently wrong sensitivity is worse than a refusal.
+
+    ``extrema`` are extra rows for ``min``, ``max``, ``peak_to_peak`` and
+    ``ripple`` of an output, read from the closed-form trajectory. They are a
+    separate argument because they are only piecewise smooth: the row jumps
+    where the peak moves from one place of the cycle to another. A constrained
+    search steers by them; they are not offered as a metric to optimise.
     """
 
     for spec in metrics:
@@ -215,6 +258,12 @@ def solve(
                 f"metric statistic {spec.statistic!r} is not an integral "
                 "statistic; v1 supports mean and rms only (ripple/min/max have "
                 "a different smoothness class and are out of scope)"
+            )
+    for spec in extrema:
+        if spec.statistic not in EXTREMUM_STATISTICS:
+            raise GradientEngineError(
+                f"extremum statistic {spec.statistic!r} must be one of "
+                f"{', '.join(EXTREMUM_STATISTICS)}"
             )
     for step in sequence.steps:
         if step.exit_condition.kind is ExitKind.SATURATION:
@@ -232,6 +281,7 @@ def solve(
         vector,
         sequence,
         metrics,
+        extrema=extrema,
         loss_metrics=loss_metrics,
         smooth_loss_tables=smooth_loss_tables,
     )
@@ -250,6 +300,7 @@ def solve(
             vector.with_offset(name, +step_size),
             sequence,
             metrics,
+            extrema=extrema,
             loss_metrics=loss_metrics,
             smooth_loss_tables=smooth_loss_tables,
         )
@@ -257,6 +308,7 @@ def solve(
             vector.with_offset(name, -step_size),
             sequence,
             metrics,
+            extrema=extrema,
             loss_metrics=loss_metrics,
             smooth_loss_tables=smooth_loss_tables,
         )
@@ -466,6 +518,7 @@ def _evaluate(
     sequence: ModeSequence,
     metrics: tuple[MetricSpec, ...],
     *,
+    extrema: tuple[MetricSpec, ...] = (),
     loss_metrics: bool = False,
     smooth_loss_tables: bool = False,
 ) -> GradientResult:
@@ -518,7 +571,7 @@ def _evaluate(
                 segment_durations_s=(),
                 segment_boundary_states=(),
             ),
-            metrics={spec.name: float("nan") for spec in metrics},
+            metrics={spec.name: float("nan") for spec in (*metrics, *extrema)},
             jacobian=None,
             flags=tuple(flags),
             sequence_source_run_sha256=sequence.source_run_sha256,
@@ -758,6 +811,12 @@ def _evaluate(
             metric_values[spec.name] = integral / period
         else:
             metric_values[spec.name] = float(np.sqrt(integral / period))
+    for output in dict.fromkeys(spec.output for spec in extrema):
+        low, high = _output_extremes(output, modes, durations, boundary_states)
+        values = {"min": low, "max": high, "peak_to_peak": high - low, "ripple": high - low}
+        for spec in extrema:
+            if spec.output == output:
+                metric_values[spec.name] = values[spec.statistic]
 
     # Post-hoc assumption check on the STEADY trajectory: every diode of every
     # declared step must be consistent with its declared conduction state along
