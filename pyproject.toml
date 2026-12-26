@@ -69,6 +69,7 @@ packages = ["src/pear_sim"]
 [tool.hatch.build.targets.wheel.force-include]
 "docs/model-format.md" = "pear_sim/_data/docs/model-format.md"
 "examples" = "pear_sim/_data/examples"
+"library/topologies" = "pear_sim/_data/library/topologies"
 
 [tool.pytest.ini_options]
 addopts = "-q"

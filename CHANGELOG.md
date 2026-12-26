@@ -7,7 +7,7 @@ break the model format; every break carries a migration note).
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-14
+## [0.4.0] - 2026-12-26
 
 Adds an experimental device-card compiler and repairs the documentation, including the
 project page on PyPI. The simulation kernel and the results of existing commands are those
@@ -28,6 +28,9 @@ migration is needed.
 
 ### Added
 
+- The topology library ships in the wheel. `pear-sim topology list|verify|compare` use it when
+  `--dir` is omitted (`--root` is then optional too), so they work from a PyPI install; before,
+  they needed a source checkout. `pear_sim.topology.packaged_root()` returns its location.
 - `pear-sim card build EVIDENCE --out DIR` compiles one `device_cards` entry from a
   `pear-sim/device-evidence/v0.1` document (`schema/device-evidence.schema.json`): datasheet
   curve points with declared origin and provenance, table values, optional explicit

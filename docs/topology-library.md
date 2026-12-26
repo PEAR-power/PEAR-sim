@@ -45,6 +45,7 @@ times within rtol), deliberately not a hash**: bumping the pear_sim version does
 silently invalidate all entries, while a changed cycle still does.
 
 ```bash
+uv run pear-sim topology list                       # the library shipped with PEARSim
 uv run pear-sim topology list --dir library/topologies
 uv run pear-sim topology verify --dir library/topologies --root . --json
 ```
